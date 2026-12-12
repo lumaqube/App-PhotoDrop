@@ -21,7 +21,7 @@
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0; font-weight:600; }
   .qr { background:#fff; border-radius:16px; padding:12px; }
   .qr svg { display:block; width:100%; height:auto; }
-  .hint { color:var(--muted); font-size:13px; line-height:1.45; word-break:break-all; }
+  .hint { color:var(--muted); font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
   .big-hint { font-size:17px; font-weight:600; text-align:center; }
   .lang-row { margin-top:auto; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
   .lang-row select { flex:1; padding:8px 10px; font-size:14px; }
@@ -139,6 +139,9 @@
   .aiQrState { font-weight:700; font-size:16px; margin-bottom:8px; }
   .aiQrCode { background:#fff; border-radius:10px; padding:8px; width:220px; height:220px; margin:0 auto 8px; }
   .aiQrCode svg { width:100%; height:100%; display:block; }
+  .warnBox { margin-top:12px; padding:10px 12px; border-radius:10px; background:#5b1414; border:1px solid #ef4444; color:#fecaca; font-size:12.5px; line-height:1.45; overflow-wrap:anywhere; }
+  .warnBox b { color:#fff; }
+  .pathIn { width:100%; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-family:Consolas,monospace; font-size:12.5px; }
 </style>
 </head>
 <body>
@@ -148,6 +151,7 @@
   <div class="qr" id="qr"></div>
   <div class="hint"><span data-i18n="b.orOpen"></span> <span id="url"></span></div>
   <div class="hint" id="expiry"></div>
+  <div class="warnBox hidden" id="inboxWarn"></div>
   <div class="wifi" id="wifiBox">
     <h2 style="margin-bottom:8px" data-i18n="b.wifiStep"></h2>
     <div class="qr" id="wifiQr"></div>
@@ -266,10 +270,28 @@
         <div class="hint" style="margin-top:10px" data-i18n-html="ai.fileHint"></div>
       </div>
       <div class="card">
-        <h3 data-i18n="ai.folder"></h3>
-        <div class="path" id="aiFolder"></div>
-        <div class="row" style="margin-top:10px">
-          <button class="btn small" id="aiCopyFolder" data-i18n="ai.copyPath"></button>
+        <h3 data-i18n="ai.folders"></h3>
+        <div class="field">
+          <label data-i18n="ai.srcLabel"></label>
+          <input type="text" class="pathIn" id="aiFolder" spellcheck="false">
+          <div class="row" style="margin-top:8px">
+            <button class="btn small" id="aiPickSrc" data-i18n="ai.browse"></button>
+            <button class="btn small" id="aiCopyFolder" data-i18n="ai.copyPath"></button>
+            <button class="btn small" id="aiDefSrc" data-i18n="ai.useDefault"></button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="ai.resLabel"></label>
+          <input type="text" class="pathIn" id="aiResult" spellcheck="false">
+          <div class="row" style="margin-top:8px">
+            <button class="btn small" id="aiPickRes" data-i18n="ai.browse"></button>
+            <button class="btn small" id="aiCopyResult" data-i18n="ai.copyPath"></button>
+            <button class="btn small" id="aiDefRes" data-i18n="ai.useDefault"></button>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn small primary" id="aiSaveFolders" data-i18n="ai.saveFolders"></button>
+          <span class="hint" id="aiFoldersSaved"></span>
         </div>
         <div class="hint" style="margin-top:10px;word-break:normal" data-i18n-html="ai.folderHint"></div>
       </div>
@@ -339,7 +361,11 @@ async function loadInfo() {
     $('wifiBox').classList.add('on'); $('wifiQr').innerHTML = info.wifiQrSvg; $('wifiName').textContent = info.wifiSsid;
   }
   renderExpiry();
+  const w = $('inboxWarn');
+  w.classList.toggle('hidden', !info.inboxWatched);
+  if (info.inboxWatched) w.innerHTML = t('b.inboxWatched', { inbox: esc(info.inboxPath), folder: esc(info.sourceFolder) });
 }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 function renderExpiry() {
   if (!info.tokenExpires) return;
   $('expiry').textContent = t('b.expiry', { n: Math.round((info.tokenExpires - Date.now()) / 60000) });
@@ -579,7 +605,8 @@ $('btnSendAi').onclick = async () => {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids })
   });
   const j = await r.json().catch(() => ({}));
-  toast(r.ok ? t('b.sentQbooth', { n: j.sent }) : t('b.sendFail', { e: j.error || r.status }));
+  toast(r.ok ? t('b.sentQbooth', { n: j.sent }) : t('b.sendFail', { e: I18N.err(j) || r.status }));
+  if (j.inboxWatched || j.error === 'inbox_watched') loadInfo();
   if (r.ok) { $('status').textContent = t('b.sentQbooth', { n: j.sent }); await markDone(selected); setTimeout(pollAiQr, 600); }
 };
 
@@ -812,7 +839,10 @@ async function loadAi() {
   ai.data = d;
   ai.models = d.models || [];
   $('aiPath').textContent = d.file || '';
-  $('aiFolder').textContent = d.sourceFolder || '';
+  folders.def = { source: d.sourceFolder, result: d.resultFolder, sourceCustom: d.sourceCustom, resultCustom: d.resultCustom };
+  $('aiFolder').value = d.sourceFolder || '';
+  $('aiResult').value = d.resultFolder || '';
+  $('aiFoldersSaved').textContent = '';
   $('aiSave').disabled = Boolean(d.error);
   if (d.error) { renderAiTexts(); return; }
   const t = d.template;
@@ -967,9 +997,43 @@ function showStopped(text) {
   document.body.appendChild(d);
 }
 
-$('aiCopyFolder').onclick = async () => {
-  try { await navigator.clipboard.writeText($('aiFolder').textContent); toast(t('ai.copied')); }
-  catch { toast(t('ai.copyFail')); }
+// ---------- Automation folders (Source / Result) ----------
+const folders = { def: null };
+async function copyText(s) {
+  try { await navigator.clipboard.writeText(s); toast(t('ai.copied')); } catch { toast(t('ai.copyFail')); }
+}
+$('aiCopyFolder').onclick = () => copyText($('aiFolder').value.trim());
+$('aiCopyResult').onclick = () => copyText($('aiResult').value.trim());
+async function pickInto(input, title) {
+  const r = await aiFetch('/api/booth/admin/pick-folder', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ start: input.value.trim(), title })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && j.path) { input.value = j.path; $('aiFoldersSaved').textContent = t('ai.unsaved'); }
+}
+$('aiPickSrc').onclick = () => pickInto($('aiFolder'), t('ai.srcLabel'));
+$('aiPickRes').onclick = () => pickInto($('aiResult'), t('ai.resLabel'));
+$('aiDefSrc').onclick = () => { $('aiFolder').value = ''; $('aiFoldersSaved').textContent = t('ai.defaultNext'); };
+$('aiDefRes').onclick = () => { $('aiResult').value = ''; $('aiFoldersSaved').textContent = t('ai.defaultNext'); };
+for (const id of ['aiFolder', 'aiResult']) $(id).oninput = () => { $('aiFoldersSaved').textContent = t('ai.unsaved'); };
+$('aiSaveFolders').onclick = async () => {
+  // A folder equal to the default is stored as '' (= follows PhotoDrop.exe when it moves)
+  const def = folders.def || {};
+  const norm = s => s.trim().replace(/[\\/]+$/, '').toLowerCase();
+  const val = (el, cur, custom) => {
+    const v = el.value.trim();
+    if (!v) return '';
+    return !custom && norm(v) === norm(cur || '') ? '' : v;
+  };
+  const body = { source: val($('aiFolder'), def.source, def.sourceCustom), result: val($('aiResult'), def.result, def.resultCustom) };
+  const r = await aiFetch('/api/booth/admin/folders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(I18N.err(j) || r.status); return; }
+  folders.def = { source: j.sourceFolder, result: j.resultFolder, sourceCustom: Boolean(body.source), resultCustom: Boolean(body.result) };
+  $('aiFolder').value = j.sourceFolder; $('aiResult').value = j.resultFolder;
+  $('aiFoldersSaved').textContent = t('ai.foldersSaved');
+  toast(t('ai.foldersSaved'));
 };
 $('aiCopyPath').onclick = async () => {
   try { await navigator.clipboard.writeText($('aiPath').textContent); toast(t('ai.copied')); }

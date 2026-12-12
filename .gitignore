@@ -6,3 +6,4 @@ dist/
 to-qbooth/
 *.qso
 *.qso.bak
+results/

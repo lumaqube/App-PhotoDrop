@@ -138,8 +138,9 @@ PhotoDrop mengirim foto pilihan operator ke **Automation Studio** QBooth. QBooth
 1. Buka QBooth → **Automation** (menu kiri). Fitur ini butuh lisensi **Advanced** atau **Pro**.
 2. **Template → Open → Browse File**: pilih file **`PhotoDrop-AI.qso`** di folder PhotoDrop. File ini dibuat oleh PhotoDrop saat Anda pertama kali menekan **Simpan template** di area admin ⚙️ → **✨ Template AI** (lihat bagian 6a). Boleh juga template QBooth lain yang memakai **1 foto**, tapi template itu tidak bisa diedit dari PhotoDrop.
    - **Overlay** di Automation set ke **Auto**, supaya frame dari template yang dipakai.
-3. **Folders → Source Folder**: pilih folder **`to-qbooth`** di samping `PhotoDrop.exe`. Lokasi lengkapnya ada di ⚙️ → **✨ Template AI** → kartu **Folder untuk QBooth**, dengan tombol **Salin path**.
-4. **Folders → Result Folder**: pilih folder **lain**, misalnya `D:\PhotoDrop-results`.
+3. **Folders → Source Folder**: pilih folder **`to-qbooth`** di dalam folder PhotoDrop. Lokasi lengkapnya ada di ⚙️ → **✨ Template AI** → kartu **Folder Automation QBooth**, dengan tombol **Salin path**.
+   - **Jangan** pilih folder `data` PhotoDrop (atau `data\inbox`). Automation akan mengambil setiap foto sebelum operator mengirimnya, dan memakai kredit AI. Layar booth menampilkan peringatan merah kalau ini terjadi.
+4. **Folders → Result Folder**: pilih folder **`results`** di dalam folder PhotoDrop (dibuat otomatis), atau folder lain.
 5. **Options → Auto Print Result**: nyalakan. Pastikan printer sudah diatur di Settings QBooth.
 6. **Timing → Delay Between Process**: isi 1–5 detik.
    - **Options → Auto Upload Web QR**: nyalakan kalau customer boleh mendownload hasil AI. Web QR harus sudah diatur di Settings QBooth.
@@ -149,7 +150,7 @@ PhotoDrop mengirim foto pilihan operator ke **Automation Studio** QBooth. QBooth
 **Setup sekali di PhotoDrop:**
 
 1. Simpan template AI sekali di ⚙️ → **✨ Template AI** (bagian 6a). Setelah itu **✨ Foto AI** muncul sebagai pilihan di HP dan di daftar template booth.
-2. Foto dikirim ke folder `to-qbooth` di samping `PhotoDrop.exe` (dibuat otomatis). Kalau mau folder lain, isi `qboothFolder` di `config.json` (pakai **`\\`**, misalnya `"D:\\PhotoDrop-to-QBooth"`), lalu **Restart server**, dan pilih folder yang sama di Automation.
+2. Folder default-nya `to-qbooth` (Source) dan `results` (Result) di dalam folder PhotoDrop, dibuat otomatis. Untuk memakai folder lain: ⚙️ → **✨ Template AI** → kartu **Folder Automation QBooth** → **📁 Pilih…** atau ketik path-nya → **💾 Simpan folder**. Tombol **Default** mengembalikan ke folder di dalam PhotoDrop. Lalu pilih folder yang sama di Automation.
 3. Kalau QBooth dan PhotoDrop ada di satu layar, ubah juga `"openBooth": false`. Lalu buka `http://localhost:3960/` di browser biasa (bukan layar penuh). Ini perlu karena jendela proses Automation muncul di atas layar.
 
 **Saat acara:**
@@ -198,7 +199,8 @@ Buka dengan Notepad. **Tutup PhotoDrop dulu**, simpan, lalu jalankan lagi.
 | `keepHours` | `24` | Foto di `data\inbox` dihapus otomatis setelah sekian jam. |
 | `printMode` | `browser` | `browser` = print langsung ke printer default. `hotfolder` = simpan file ke `hotFolder` (untuk software printer DNP, Citizen, dll.). |
 | `hotFolder` | `""` | Folder tujuan untuk `printMode: "hotfolder"`. Satu file per copy. |
-| `qboothFolder` | `""` | Source Folder Automation Studio QBooth (cara B). Kosong = folder `to-qbooth` di samping EXE. |
+| `qboothFolder` | `""` | Source Folder Automation Studio QBooth (cara B). Kosong = folder `to-qbooth` di samping EXE. Bisa diatur di ⚙️ → Template AI. |
+| `qboothResultFolder` | `""` | Result Folder yang disarankan untuk Automation (PhotoDrop hanya membuat foldernya). Kosong = folder `results` di samping EXE. |
 | `qboothTemplate` | `""` | File template AI (.qso) yang diedit di ⚙️ → **Template AI**. Kosong = `PhotoDrop-AI.qso` di samping EXE. |
 | `qboothDir` | `C:\\QBooth` | Folder instalasi QBooth, untuk membaca daftar model AI dan link download Web QR. |
 | `wifiSsid` / `wifiPassword` | `""` | Kalau diisi, layar booth menampilkan QR untuk join Wi-Fi. |

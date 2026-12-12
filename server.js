@@ -11,7 +11,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const util = require('node:util');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const QRCode = require('qrcode');
 
 // Running as PhotoDrop.exe (Node single executable): the pages are inside the exe,
@@ -53,6 +53,7 @@ const DEFAULTS = {
   printMode: 'browser',    // 'browser' (print dialog / --kiosk-printing) or 'hotfolder'
   hotFolder: '',           // e.g. the booth software's hot folder
   qboothFolder: '',        // QBooth Automation Studio's Source Folder: "Send to QBooth AI" copies photos there; empty = to-qbooth next to the exe
+  qboothResultFolder: '',  // suggested Result Folder for Automation (PhotoDrop only creates it); empty = results next to the exe
   qboothTemplate: '',      // the AI Online template (.qso) Automation runs; empty = PhotoDrop-AI.qso next to the exe
   qboothDir: 'C:\\QBooth', // QBooth's own folder: the model list is read from its settings\cloud_ai_models.json
   wifiSsid: '',            // optional: a QR code to join the guest Wi-Fi
@@ -227,7 +228,7 @@ function loadInbox() {
     if (!f.endsWith('.json')) continue;
     try {
       const meta = JSON.parse(fs.readFileSync(path.join(INBOX, f), 'utf8'));
-      if (fs.existsSync(path.join(INBOX, meta.file))) photos.set(meta.id, meta);
+      if (['', 'error', 'done', 'processing'].some(d => fs.existsSync(path.join(INBOX, d, meta.file)))) photos.set(meta.id, meta);
     } catch { /* skip broken */ }
   }
 }
@@ -237,7 +238,7 @@ async function removePhoto(id) {
   const p = photos.get(id);
   if (!p) return false;
   photos.delete(id);
-  await fsp.rm(path.join(INBOX, p.file), { force: true });
+  for (const d of ['', 'error', 'done', 'processing']) await fsp.rm(path.join(INBOX, d, p.file), { force: true });
   await fsp.rm(path.join(INBOX, `${id}.json`), { force: true });
   broadcast('removed', { id });
   return true;
@@ -281,9 +282,61 @@ const DEFAULT_QUALITY = 'Low';
 const DEFAULT_AR = '2:3 Portrait';
 const PROVIDER_QBOOTH_CLOUD = 3;
 
+// QBooth Automation pointed at PhotoDrop's own inbox (instead of to-qbooth)
+// takes every uploaded photo straight away, before the operator chose to send
+// it, and leaves processing\ / done\ / error\ folders there. Spend no AI
+// credit by surprise: warn on the booth screen.
+function inboxWatched() {
+  return ['processing', 'done', 'error'].some(d => fs.existsSync(path.join(INBOX, d)));
+}
+// The photo file, also when Automation moved it out of the inbox.
+function photoFileOf(meta) {
+  for (const d of ['', 'error', 'done', 'processing']) {
+    const f = path.join(INBOX, d, meta.file);
+    if (fs.existsSync(f)) return f;
+  }
+  return null;
+}
+
 // Where "Send to QBooth AI" puts the photo = Automation's Source Folder.
 function qboothFolder() {
   return config.qboothFolder || path.join(ROOT, 'to-qbooth');
+}
+function resultFolder() {
+  return config.qboothResultFolder || path.join(ROOT, 'results');
+}
+// A folder the operator may give Automation: absolute, not PhotoDrop's own data.
+function folderProblem(f) {
+  if (!f) return '';
+  if (!path.isAbsolute(f) || /[<>"|?*]/.test(f.slice(2))) return 'folder_bad';
+  const a = path.resolve(f).toLowerCase(), d = path.resolve(DATA).toLowerCase();
+  if (a === d || a.startsWith(d + path.sep)) return 'folder_data';
+  if (a === path.resolve(ROOT).toLowerCase()) return 'folder_root';
+  return '';
+}
+
+// Windows' own folder picker, on the booth PC (the booth page is local only).
+let picking = false;
+function pickFolder(start, title) {
+  return new Promise(resolve => {
+    if (picking) return resolve(null);
+    picking = true;
+    const ps = [
+      '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+      'Add-Type -AssemblyName System.Windows.Forms',
+      '$o = New-Object System.Windows.Forms.Form',
+      '$o.TopMost = $true',
+      '$d = New-Object System.Windows.Forms.FolderBrowserDialog',
+      '$d.Description = $env:PD_TITLE',
+      '$d.ShowNewFolderButton = $true',
+      'if ($env:PD_START -and (Test-Path -LiteralPath $env:PD_START)) { $d.SelectedPath = $env:PD_START }',
+      "if ($d.ShowDialog($o) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }",
+    ].join('\n');
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    execFile('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc],
+      { windowsHide: true, timeout: 10 * 60 * 1000, env: { ...process.env, PD_START: start || '', PD_TITLE: title || '' } },
+      (err, out) => { picking = false; resolve(err ? null : String(out || '').trim()); });
+  });
 }
 
 function templatePath() {
@@ -703,7 +756,9 @@ async function handle(req, res) {
   if (req.method === 'GET' && p.startsWith('/photo/')) {
     const meta = photos.get(decodeURIComponent(p.slice('/photo/'.length)));
     if (!meta) return send(res, 404, { error: 'not found' });
-    return serveFile(res, INBOX, meta.file);
+    const f = photoFileOf(meta);
+    if (!f) return send(res, 404, { error: 'not found' });
+    return serveFile(res, path.dirname(f), meta.file);
   }
   if (req.method === 'GET' && p === '/api/booth/info') {
     const link = uploadUrl();
@@ -724,6 +779,9 @@ async function handle(req, res) {
       info.wifiSsid = config.wifiSsid;
       info.wifiQrSvg = await QRCode.toString(wifi, { type: 'svg', margin: 1 });
     }
+    info.inboxWatched = inboxWatched();
+    info.inboxPath = INBOX;
+    info.sourceFolder = qboothFolder();
     return send(res, 200, info);
   }
   if (req.method === 'GET' && p === '/api/booth/photos') {
@@ -794,6 +852,34 @@ async function handle(req, res) {
   if ((p.startsWith('/api/booth/ai') || p.startsWith('/api/booth/admin/')) && !opKeyValid(req, url)) {
     return send(res, 401, { error: 'locked' });
   }
+  if (req.method === 'POST' && p === '/api/booth/admin/folders') {
+    // Automation's Source Folder (where "Send to QBooth AI" puts photos) and
+    // a Result Folder for it. '' = the default next to PhotoDrop.exe.
+    let b;
+    try { b = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { b = null; }
+    if (!b || typeof b.source !== 'string' || typeof b.result !== 'string') return send(res, 400, { error: 'bad_data' });
+    const source = b.source.trim(), result = b.result.trim();
+    const bad = folderProblem(source) || folderProblem(result);
+    if (bad) return send(res, 400, { error: bad });
+    const sAbs = path.resolve(source || path.join(ROOT, 'to-qbooth')).toLowerCase();
+    const rAbs = path.resolve(result || path.join(ROOT, 'results')).toLowerCase();
+    if (sAbs === rAbs || rAbs.startsWith(sAbs + path.sep) || sAbs.startsWith(rAbs + path.sep)) return send(res, 400, { error: 'folder_same' });
+    try {
+      fs.mkdirSync(source || path.join(ROOT, 'to-qbooth'), { recursive: true });
+      fs.mkdirSync(result || path.join(ROOT, 'results'), { recursive: true });
+    } catch (e) { return send(res, 400, { error: 'folder_create', detail: e.message }); }
+    try { saveConfig({ qboothFolder: source, qboothResultFolder: result }); } catch (e) { return send(res, 500, { error: 'save_failed', detail: e.message }); }
+    console.log(`folders saved (source ${source ? 'custom' : 'default'}, result ${result ? 'custom' : 'default'})`);
+    broadcast('options', {});
+    return send(res, 200, { ok: true, sourceFolder: qboothFolder(), resultFolder: resultFolder() });
+  }
+  if (req.method === 'POST' && p === '/api/booth/admin/pick-folder') {
+    let b = {};
+    try { b = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')) || {}; } catch { /* no start folder */ }
+    const picked = await pickFolder(String(b.start || ''), String(b.title || '').slice(0, 120));
+    if (picked === null) return send(res, 409, { error: 'picker_busy' });
+    return send(res, 200, { path: picked });
+  }
   if (req.method === 'POST' && p === '/api/booth/admin/phone') {
     let hidden;
     try { hidden = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')).hidden; } catch { hidden = null; }
@@ -809,7 +895,8 @@ async function handle(req, res) {
   }
   if (req.method === 'GET' && p === '/api/booth/ai') {
     const { models, fromQBooth } = cloudModels();
-    return send(res, 200, { ...describeQso(), models, modelsFromQBooth: fromQBooth, sourceFolder: qboothFolder() });
+    return send(res, 200, { ...describeQso(), models, modelsFromQBooth: fromQBooth, sourceFolder: qboothFolder(), resultFolder: resultFolder(),
+      sourceCustom: Boolean(config.qboothFolder), resultCustom: Boolean(config.qboothResultFolder) });
   }
   if (req.method === 'GET' && p === '/api/booth/ai/overlay') {
     try {
@@ -841,15 +928,19 @@ async function handle(req, res) {
     if (!Array.isArray(ids) || ids.length === 0) return send(res, 400, { error: 'no photos' });
     const folder = qboothFolder();
     await fsp.mkdir(folder, { recursive: true });
-    let sent = 0;
+    if (path.resolve(folder).toLowerCase() === path.resolve(INBOX).toLowerCase())
+      return send(res, 409, { error: 'inbox_watched' });
+    let sent = 0, missing = 0;
     for (const id of ids.slice(0, 20)) {
       const meta = photos.get(String(id));
       if (!meta) continue;
       const who = meta.name.replace(/[^\w-]/g, '').slice(0, 20);
       const name = `PhotoDrop_${meta.id}${who ? '_' + who : ''}.${meta.file.split('.').pop()}`;
       // write under a temp name, then rename, so Automation never picks up a half-written file
+      const src = photoFileOf(meta);
+      if (!src) { missing++; continue; }
       const tmp = path.join(folder, name + '.part');
-      await fsp.copyFile(path.join(INBOX, meta.file), tmp);
+      await fsp.copyFile(src, tmp);
       await fsp.rename(tmp, path.join(folder, name));
       meta.qbFile = name;
       meta.qbSentAt = Date.now();
@@ -857,8 +948,9 @@ async function handle(req, res) {
       await fsp.writeFile(path.join(INBOX, `${meta.id}.json`), JSON.stringify(meta));
       sent++;
     }
-    console.log(`sent to QBooth Automation: ${sent} photo(s)`);
-    return send(res, 200, { ok: true, sent });
+    console.log(`sent to QBooth Automation: ${sent} photo(s)${missing ? `, ${missing} missing` : ''}`);
+    if (!sent && missing) return send(res, 409, { error: inboxWatched() ? 'inbox_watched' : 'photo_missing' });
+    return send(res, 200, { ok: true, sent, inboxWatched: inboxWatched() });
   }
   if (req.method === 'POST' && p === '/api/booth/output') {
     // The booth sends the finished print (JPEG made in the browser).
@@ -902,7 +994,9 @@ function startServer() {
   if (server) return Promise.resolve(true);
   setState('starting');
   // QBooth Automation's Source Folder has to exist before it can be chosen there.
-  try { fs.mkdirSync(qboothFolder(), { recursive: true }); } catch (e) { console.error('QBooth folder:', e.message); }
+  for (const f of [qboothFolder(), resultFolder()]) {
+    try { fs.mkdirSync(f, { recursive: true }); } catch (e) { console.error('QBooth folder:', e.message); }
+  }
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
       handle(req, res).catch(err => {
