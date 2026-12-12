@@ -1,0 +1,10 @@
+{
+  "name": { "en": "Polaroid", "id": "Polaroid", "zh": "宝丽来" },
+  "width": 1200, "height": 1800,
+  "background": "#ffffff",
+  "slots": [ { "x": 80, "y": 80, "w": 1040, "h": 1300 } ],
+  "texts": [
+    { "text": "{title}", "x": 600, "y": 1560, "size": 96, "font": "Georgia, 'Times New Roman', serif", "weight": "bold", "color": "#1f2937", "align": "center" },
+    { "text": "{date}", "x": 600, "y": 1680, "size": 44, "font": "Segoe UI, sans-serif", "color": "#6b7280", "align": "center" }
+  ]
+}

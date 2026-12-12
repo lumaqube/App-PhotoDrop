@@ -1,0 +1,20 @@
+{
+  "name": "app-photodrop",
+  "version": "1.0.0",
+  "description": "PhotoDrop: customers send a photo from their own phone to the booth; the booth picks a template and prints.",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "postject": "^1.0.0-alpha.6",
+    "rcedit": "^5.0.2",
+    "sharp": "^0.34.5"
+  }
+}

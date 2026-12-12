@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhotoDrop — Booth</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script src="/i18n.js"></script>
+<script src="/compose.js"></script>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --card:#1f232c; --line:#2a2f3a; --text:#f3f4f6; --muted:#9aa1ad; --accent:#ff5a5f; --sel:#3b82f6; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font-family:system-ui,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text);
+         display:grid; grid-template-columns:300px 1fr 440px; overflow:hidden; }
+  aside, main, section { height:100vh; overflow:auto; padding:20px; }
+  @media (max-width:1300px) { body { grid-template-columns:240px 1fr 380px; } }
+  aside { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:14px; }
+  section { background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; gap:14px; }
+  h1 { font-size:22px; margin:0; letter-spacing:-.01em; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0; font-weight:600; }
+  .qr { background:#fff; border-radius:16px; padding:12px; }
+  .qr svg { display:block; width:100%; height:auto; }
+  .hint { color:var(--muted); font-size:13px; line-height:1.45; word-break:break-all; }
+  .big-hint { font-size:17px; font-weight:600; text-align:center; }
+  .lang-row { margin-top:auto; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
+  .lang-row select { flex:1; padding:8px 10px; font-size:14px; }
+  .wifi { display:none; }
+  .wifi.on { display:block; }
+
+  .bar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+  .bar .actions { display:flex; gap:8px; }
+  .photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:12px; }
+  .ph { position:relative; background:var(--card); border-radius:14px; overflow:hidden; cursor:pointer; outline:3px solid transparent; }
+  .ph canvas { width:100%; aspect-ratio:3/4; object-fit:contain; display:block; background:#0003; padding:8px; }
+  .ph .meta { padding:8px 10px; font-size:13px; display:flex; justify-content:space-between; gap:6px; color:var(--muted); }
+  .ph .meta b { color:var(--text); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ph .meta2 { padding:0 10px 10px; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:-4px; }
+  .ph.sel { outline-color:var(--sel); }
+  .ph.done { opacity:.5; }
+  .ph.done.sel { opacity:.85; }
+  .ph .tag { position:absolute; top:8px; left:8px; background:#000b; border-radius:999px; padding:5px 10px; font-size:12px; font-weight:700; }
+  .ph.done .tag { background:#15803d; }
+  .ph .del { position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:50%; border:0; background:#000a;
+             color:#fff; font-size:16px; cursor:pointer; opacity:0; }
+  .ph:hover .del { opacity:1; }
+  .ph.new { animation:pop .6s ease; }
+  @keyframes pop { from { transform:scale(.9); opacity:0; } to { transform:none; opacity:1; } }
+  .empty { color:var(--muted); text-align:center; padding:80px 20px; line-height:1.6; border:2px dashed var(--line); border-radius:16px; }
+
+  .tpls { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; }
+  .tpl { background:var(--card); border-radius:12px; padding:8px; cursor:pointer; outline:3px solid transparent; text-align:center; }
+  .tpl canvas, .tpl .aiThumb { width:100%; height:90px; object-fit:contain; display:block; }
+  .aiThumb { border-radius:8px; background:linear-gradient(135deg,#ff6b5e,#7c3aed); display:flex !important; align-items:center; justify-content:center; font-size:34px; overflow:hidden; }
+  .aiThumb img { width:100%; height:100%; object-fit:cover; }
+  .tpl.isAi.on { outline-color:#7c3aed; }
+  .btn.ai { background:#7c3aed; width:100%; font-size:18px; padding:16px; }
+  .hidden { display:none !important; }
+  .tpl span { display:block; font-size:11px; color:var(--muted); margin-top:6px; line-height:1.3; }
+  .tpl.on { outline-color:var(--accent); }
+  .preview { background:var(--card); border-radius:14px; flex:1; min-height:240px; position:relative; }
+  .preview canvas { position:absolute; inset:14px; width:calc(100% - 28px); height:calc(100% - 28px); object-fit:contain; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .btn { border:0; border-radius:12px; padding:12px 16px; font-size:15px; font-weight:600; color:#fff; background:var(--card); cursor:pointer; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .btn.primary { background:var(--accent); flex:1; font-size:18px; padding:16px; }
+  .btn.small { padding:8px 12px; font-size:13px; }
+  .copies { display:flex; align-items:center; background:var(--card); border-radius:12px; }
+  .copies button { width:44px; height:52px; border:0; background:none; color:#fff; font-size:22px; cursor:pointer; }
+  .copies output { min-width:28px; text-align:center; font-size:18px; font-weight:700; }
+  .status { font-size:13px; color:var(--muted); min-height:18px; }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(120px); background:var(--sel); color:#fff;
+           padding:14px 22px; border-radius:999px; font-weight:600; transition:transform .3s; box-shadow:0 10px 30px #0008; }
+  .toast.show { transform:translateX(-50%) translateY(0); }
+  #printFrame { position:fixed; width:0; height:0; border:0; visibility:hidden; }
+
+  /* admin area (⚙️ + PIN): phone templates, AI template, server */
+  .foot { margin-top:auto; display:flex; align-items:center; gap:8px; }
+  .foot .lang-row { margin-top:0; flex:1; }
+  .gear { width:40px; height:40px; border:0; border-radius:10px; background:var(--card); color:var(--muted); font-size:19px; cursor:pointer; flex:0 0 auto; }
+  .gear:hover { color:var(--text); }
+  #admin { display:none; grid-column:1 / -1; height:100vh; overflow:auto; padding:20px 28px; }
+  body.admin #admin { display:block; }
+  body.admin aside, body.admin main, body.admin section { display:none; }
+  .adm-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; max-width:1200px; }
+  .adm-tabs { display:flex; background:var(--card); border-radius:12px; padding:4px; gap:4px; }
+  .adm-tabs button { border:0; background:none; color:var(--muted); padding:10px 18px; border-radius:9px; font-size:14px; font-weight:600; cursor:pointer; }
+  .adm-tabs button.on { background:var(--accent); color:#fff; }
+  .adm-tab { display:none; }
+  .adm-tab.on { display:block; }
+  .adm-tpls { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:14px; max-width:1200px; margin-bottom:16px; }
+  .adm-tpl { position:relative; background:var(--card); border-radius:14px; padding:12px; cursor:pointer; outline:3px solid transparent; text-align:center; }
+  .adm-tpl.on { outline-color:var(--accent); }
+  .adm-tpl.off canvas, .adm-tpl.off .aiThumb { opacity:.35; }
+  .adm-tpl canvas, .adm-tpl .aiThumb { width:100%; height:160px; object-fit:contain; display:block; }
+  .adm-tpl .tick { position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:50%; background:var(--line); color:#fff;
+                   display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .adm-tpl.on .tick { background:var(--accent); }
+  .adm-tpl span { display:block; font-size:13px; margin-top:10px; line-height:1.3; }
+  .adm-tpl small { display:block; font-size:12px; color:var(--muted); margin-top:4px; }
+  .ai-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; max-width:1200px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:16px; }
+  .card h3 { margin:0 0 12px; font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .field { margin-bottom:14px; }
+  .field label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  select, textarea, .path { width:100%; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:11px 12px; font:inherit; font-size:15px; }
+  textarea { resize:vertical; line-height:1.45; }
+  #aiPrompt { min-height:170px; max-height:420px; }
+  #aiNegative { min-height:60px; max-height:180px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:8px 14px; font-size:13px; cursor:pointer; }
+  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .frame-preview { aspect-ratio:2/3; border-radius:12px; border:1px solid var(--line); display:flex; align-items:center; justify-content:center;
+                   background:repeating-conic-gradient(#2a2f3a 0 25%, #1f232c 0 50%) 0 0/20px 20px; color:var(--muted); font-size:13px; text-align:center; padding:10px; }
+  .frame-preview img { max-width:100%; max-height:100%; object-fit:contain; }
+  .warn { background:#3b2a10; color:#fcd9a0; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5; margin-bottom:12px; }
+  .err { background:#3b1517; color:#fecaca; }
+  .path { font-family:Consolas,monospace; font-size:12px; color:var(--muted); word-break:break-all; }
+  .price { color:var(--muted); font-size:13px; margin-top:6px; }
+
+  /* PIN keypad */
+  .pin-back { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; z-index:50; }
+  .pin-back.on { display:flex; }
+  .pin-box { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:24px; width:320px; text-align:center; }
+  .pin-box h3 { margin:0 0 6px; font-size:20px; }
+  .pin-box .hint { word-break:normal; }
+  .pin-dots { display:flex; justify-content:center; gap:14px; margin:20px 0 8px; height:18px; }
+  .pin-dots i { width:16px; height:16px; border-radius:50%; border:2px solid var(--muted); }
+  .pin-dots i.on { background:var(--text); border-color:var(--text); }
+  .pin-msg { min-height:20px; color:#fca5a5; font-size:14px; margin-bottom:10px; }
+  .pin-keys { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .pin-keys button { height:64px; border:0; border-radius:14px; background:var(--card); color:var(--text); font-size:26px; font-weight:600; cursor:pointer; }
+  .pin-keys button:active { background:var(--line); }
+  .pin-keys button.fn { font-size:15px; color:var(--muted); }
+  .pin-box .btn { margin-top:12px; width:100%; }
+  .shake { animation:shake .35s; }
+  @keyframes shake { 0%,100%{transform:none} 25%{transform:translateX(-10px)} 75%{transform:translateX(10px)} }
+  .aiQr { margin-top:12px; padding:14px; border-radius:14px; background:linear-gradient(135deg,#2a1748,#1a1d24); border:1px solid #4c2a85; text-align:center; }
+  .aiQrState { font-weight:700; font-size:16px; margin-bottom:8px; }
+  .aiQrCode { background:#fff; border-radius:10px; padding:8px; width:220px; height:220px; margin:0 auto 8px; }
+  .aiQrCode svg { width:100%; height:100%; display:block; }
+</style>
+</head>
+<body>
+<aside>
+  <h1 id="title">PhotoDrop</h1>
+  <div class="big-hint" data-i18n="b.scan"></div>
+  <div class="qr" id="qr"></div>
+  <div class="hint"><span data-i18n="b.orOpen"></span> <span id="url"></span></div>
+  <div class="hint" id="expiry"></div>
+  <div class="wifi" id="wifiBox">
+    <h2 style="margin-bottom:8px" data-i18n="b.wifiStep"></h2>
+    <div class="qr" id="wifiQr"></div>
+    <div class="hint"><span data-i18n="b.wifi"></span> <b id="wifiName"></b></div>
+  </div>
+  <div class="foot">
+    <label class="lang-row">🌐 <span data-i18n="b.lang"></span> <select id="lang"></select></label>
+    <button class="gear" id="btnAdmin" data-i18n-aria="adm.open" title="Admin">⚙️</button>
+  </div>
+</aside>
+
+<main>
+  <div class="bar">
+    <h2><span data-i18n="b.incoming"></span> (<span id="count">0</span>)</h2>
+  </div>
+  <div class="photos" id="photos"></div>
+  <div class="empty" id="empty" data-i18n-html="b.empty"></div>
+</main>
+
+<section>
+  <h2 data-i18n="b.template"></h2>
+  <div class="tpls" id="tpls"></div>
+  <h2 data-i18n="b.preview"></h2>
+  <div class="preview"><canvas id="preview"></canvas></div>
+  <div class="hint" id="selHint"></div>
+  <div class="row" id="printRow">
+    <div class="copies">
+      <button id="minus" data-i18n-aria="b.minus">−</button><output id="copies">1</output><button id="plus" data-i18n-aria="b.plus">+</button>
+    </div>
+    <button class="btn primary" id="btnPrint" disabled data-i18n="b.print"></button>
+  </div>
+  <button class="btn ai hidden" id="btnSendAi" disabled data-i18n="b.sendQbooth"></button>
+  <div class="aiQr hidden" id="aiQr">
+    <div class="aiQrState" id="aiQrState"></div>
+    <div class="aiQrCode hidden" id="aiQrCode"></div>
+    <div class="hint" id="aiQrHint"></div>
+  </div>
+  <div class="status" id="status"></div>
+</section>
+
+<div id="admin">
+  <div class="adm-head">
+    <div class="adm-tabs" id="admTabs">
+      <button data-tab="admPhone" data-i18n="adm.tabPhone"></button>
+      <button data-tab="aiPane" data-i18n="adm.tabAi"></button>
+    </div>
+    <div class="row">
+      <button class="btn small" id="srvRestart" data-i18n="srv.restart"></button>
+      <button class="btn small" id="srvExit" style="background:#7f1d1d" data-i18n="srv.exit"></button>
+      <button class="btn small" id="admClose" data-i18n="adm.close"></button>
+    </div>
+  </div>
+<div id="aiPane" class="adm-tab">
+  <div class="bar" style="max-width:1200px">
+    <h1 data-i18n="ai.title"></h1>
+    <button class="btn primary" id="aiSave" style="flex:0 0 auto;padding:14px 28px;font-size:16px" data-i18n="ai.save"></button>
+  </div>
+  <div id="aiMsgs" style="max-width:1200px"></div>
+  <div class="ai-grid">
+    <div>
+      <div class="card">
+        <h3 data-i18n="ai.model"></h3>
+        <div class="field"><select id="aiModel"></select></div>
+        <div class="field" id="aiQualityBox"><label data-i18n="ai.quality"></label><div class="chips" id="aiQuality"></div></div>
+        <div class="price" id="aiPrice"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="ai.prompt"></h3>
+        <div class="field">
+          <label for="aiPrompt" data-i18n="ai.promptLabel"></label>
+          <textarea id="aiPrompt" data-i18n-ph="ai.promptPh"></textarea>
+        </div>
+        <div class="field">
+          <label for="aiNegative" data-i18n="ai.negLabel"></label>
+          <textarea id="aiNegative" data-i18n-ph="ai.negPh"></textarea>
+        </div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="ai.ratio"></h3>
+        <div class="chips" id="aiRatio"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h3 data-i18n="ai.frame"></h3>
+        <div class="chips" id="aiFrameMode" style="margin-bottom:12px">
+          <button class="chip" data-v="global" data-i18n="ai.frameGlobal"></button>
+          <button class="chip" data-v="none" data-i18n="ai.frameNone"></button>
+          <button class="chip" data-v="self" data-i18n="ai.frameSelf"></button>
+        </div>
+        <div class="frame-preview" id="aiFramePreview"></div>
+        <div class="row" style="margin-top:10px" id="aiFramePick">
+          <button class="btn small" id="aiFrameBtn" data-i18n="ai.pickPng"></button>
+          <span class="hint" id="aiFrameName"></span>
+          <input type="file" id="aiFrameFile" accept="image/png" hidden>
+        </div>
+        <div class="hint" style="margin-top:8px" id="aiFrameHint"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="ai.cover"></h3>
+        <div class="frame-preview" id="aiCoverPreview" style="aspect-ratio:4/3;background:var(--card)"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" id="aiCoverBtn" data-i18n="ai.pickImage"></button>
+          <button class="btn small" id="aiCoverDel" data-i18n="ai.remove"></button>
+          <input type="file" id="aiCoverFile" accept="image/*" hidden>
+        </div>
+        <div class="hint" style="margin-top:8px" data-i18n="ai.coverHint"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="ai.file"></h3>
+        <div class="path" id="aiPath"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" id="aiCopyPath" data-i18n="ai.copyPath"></button>
+          <span class="hint" id="aiSaved"></span>
+        </div>
+        <div class="hint" style="margin-top:10px" data-i18n-html="ai.fileHint"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="ai.folder"></h3>
+        <div class="path" id="aiFolder"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" id="aiCopyFolder" data-i18n="ai.copyPath"></button>
+        </div>
+        <div class="hint" style="margin-top:10px;word-break:normal" data-i18n-html="ai.folderHint"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="admPhone" class="adm-tab">
+  <div class="bar" style="max-width:1200px">
+    <div>
+      <h1 data-i18n="adm.phoneTitle"></h1>
+      <div class="hint" style="word-break:normal;margin-top:6px" data-i18n="adm.phoneHint"></div>
+    </div>
+    <button class="btn primary" id="admPhoneSave" style="flex:0 0 auto;padding:14px 28px;font-size:16px" data-i18n="adm.save" disabled></button>
+  </div>
+  <div class="hint" id="admShown" style="margin-bottom:12px"></div>
+  <div class="warn hidden" id="admNone" style="max-width:1200px" data-i18n="adm.noneShown"></div>
+  <div class="adm-tpls" id="admTpls"></div>
+  <div class="warn hidden" id="admAiNote" style="max-width:1200px"></div>
+</div>
+
+</div>
+
+<div class="pin-back" id="pinBack">
+  <div class="pin-box" id="pinBox">
+    <h3 data-i18n="pin.title"></h3>
+    <div class="hint" data-i18n="pin.hint"></div>
+    <div class="pin-dots" id="pinDots"></div>
+    <div class="pin-msg" id="pinMsg"></div>
+    <div class="pin-keys" id="pinKeys">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <button class="fn" data-k="clear" data-i18n="pin.clear"></button><button>0</button><button class="fn" data-k="back">⌫</button>
+    </div>
+    <button class="btn small" id="pinCancel" data-i18n="pin.cancel"></button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<iframe id="printFrame" title="print"></iframe>
+
+<script>
+const $ = id => document.getElementById(id);
+let info = {};
+let photos = [];          // every photo, newest first
+let selOrder = null;      // the order shown on the right
+let selected = [];        // its photo ids, in order
+let templates = [];       // every print template (the booth can use hidden ones too)
+let tplSel = null;        // template id, or 'ai'
+let aiInfo = null;        // the AI template, when PhotoDrop can send to QBooth
+let copies = 1;
+const photoSrc = id => '/photo/' + encodeURIComponent(id);
+const aiCover = () => '/api/booth/qso-cover?' + (aiInfo?.v || '');
+function vars() {
+  const first = photos.find(p => p.id === selected[0]);
+  return { title: info.title || '', date: PD.dateText(I18N.locale()), name: first?.name || '' };
+}
+
+// ---------- data ----------
+async function loadInfo() {
+  info = await (await fetch('/api/booth/info')).json();
+  $('title').textContent = info.title; document.title = info.title + ' — Booth';
+  $('qr').innerHTML = info.qrSvg;
+  $('url').textContent = info.uploadUrl.replace(/\?.*/, '');
+  if (info.wifiQrSvg) {
+    $('wifiBox').classList.add('on'); $('wifiQr').innerHTML = info.wifiQrSvg; $('wifiName').textContent = info.wifiSsid;
+  }
+  renderExpiry();
+}
+function renderExpiry() {
+  if (!info.tokenExpires) return;
+  $('expiry').textContent = t('b.expiry', { n: Math.round((info.tokenExpires - Date.now()) / 60000) });
+}
+async function loadPhotos() {
+  photos = await (await fetch('/api/booth/photos')).json();
+  renderOrders();
+}
+async function loadTemplates() {
+  const o = await (await fetch('/api/booth/phone-options')).json();
+  templates = o.templates;
+  aiInfo = o.ai ? { ...o.ai, v: Date.now() } : null;
+  await Promise.all(templates.filter(tp => tp.overlay).map(tp => PD.loadImage('/templates/' + encodeURIComponent(tp.overlay)).then(i => { tp._overlay = i; }).catch(() => {})));
+  const ok = id => id === 'ai' ? Boolean(aiInfo) : templates.some(tp => tp.id === id);
+  if (!ok(tplSel)) tplSel = templates[0]?.id || (aiInfo ? 'ai' : null);
+  renderTemplates();
+  renderOrders();
+}
+
+// ---------- live updates ----------
+function listen() {
+  const es = new EventSource('/api/booth/events');
+  es.addEventListener('photo', e => {
+    const p = JSON.parse(e.data);
+    photos.unshift(p);
+    const list = ordersOf();
+    const o = list.find(x => x.id === (p.order || p.id));
+    const cur = list.find(x => x.id === selOrder);
+    const complete = o.photos.length >= o.n;
+    if (complete) toast(p.name ? t('b.newFrom', { name: p.name }) : t('b.newPhoto'));
+    // A finished order goes to the right by itself, unless the operator is busy with another.
+    if (o.id === selOrder) { selected = o.photos.map(x => x.id); renderOrders(); drawAll(); return; }
+    if ((!cur || cur.done) && complete) return selectOrder(o, true);
+    renderOrders(o.id);
+  });
+  es.addEventListener('removed', e => {
+    const { id } = JSON.parse(e.data);
+    photos = photos.filter(p => p.id !== id);
+    selected = selected.filter(s => s !== id);
+    if (!selected.length) selOrder = null;
+    renderOrders(); drawAll();
+  });
+  es.addEventListener('done', e => {
+    const { id } = JSON.parse(e.data);
+    const p = photos.find(x => x.id === id);
+    if (p) { p.done = Date.now(); renderOrders(); }
+  });
+  es.addEventListener('options', () => loadTemplates());
+}
+
+// ---------- orders ----------
+// The phone sends one order: the photos for one frame (or the AI template).
+function ordersOf() {
+  const map = new Map();
+  for (const p of photos) {
+    const id = p.order || p.id;
+    let o = map.get(id);
+    if (!o) { o = { id, tpl: p.tpl || '', n: p.n || 1, name: '', photos: [], createdAt: p.createdAt }; map.set(id, o); }
+    o.photos.push(p);
+    o.createdAt = Math.min(o.createdAt, p.createdAt);
+    if (p.name) o.name = p.name;
+  }
+  const list = [...map.values()];
+  for (const o of list) {
+    o.photos.sort((a, b) => (a.idx || 0) - (b.idx || 0));
+    o.done = o.photos.every(p => p.done);
+  }
+  return list.sort((a, b) => b.createdAt - a.createdAt);
+}
+function tplName(id) {
+  if (id === 'ai') return '✨ ' + (aiInfo?.caption || t('b.aiTile'));
+  const tp = templates.find(x => x.id === id);
+  return tp ? I18N.pick(tp.name) : '';
+}
+async function imagesOf(ids) {
+  const out = [];
+  for (const id of ids) {
+    try { out.push(await PD.loadImage(photoSrc(id))); } catch { /* deleted */ }
+  }
+  return out;
+}
+// A photo fitted in the canvas, with the AI badge.
+function drawAi(cv, img, maxSide) {
+  const w = img ? (img.naturalWidth || img.width) : 2, h = img ? (img.naturalHeight || img.height) : 3;
+  const s = maxSide / Math.max(w, h);
+  cv.width = Math.round(w * s); cv.height = Math.round(h * s);
+  const ctx = cv.getContext('2d');
+  if (img) ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  else {
+    const g = ctx.createLinearGradient(0, 0, cv.width, cv.height);
+    g.addColorStop(0, '#ff6b5e'); g.addColorStop(1, '#7c3aed');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+  const label = '✨ ' + (aiInfo?.caption || t('b.aiTile'));
+  const fs = Math.max(11, Math.round(cv.width * 0.06));
+  ctx.font = `bold ${fs}px system-ui, sans-serif`;
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle = '#7c3aed';
+  ctx.beginPath(); ctx.roundRect(fs * 0.6, fs * 0.6, tw + fs * 1.2, fs * 1.8, fs * 0.9); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, fs * 1.2, fs * 1.5);
+}
+async function drawOrderThumb(cv, o) {
+  const imgs = await imagesOf(o.photos.map(p => p.id));
+  const tp = templates.find(x => x.id === o.tpl);
+  const v = { title: info.title || '', date: PD.dateText(I18N.locale()), name: o.name };
+  if (tp) PD.render(cv, tp, imgs, 340 / Math.max(tp.width, tp.height), v);
+  else drawAi(cv, imgs[0], 340);       // AI, or an old photo without a frame
+}
+function renderOrders(newId) {
+  const list = ordersOf();
+  const box = $('photos');
+  box.innerHTML = '';
+  $('count').textContent = list.length;
+  $('empty').style.display = list.length ? 'none' : 'block';
+  for (const o of list) {
+    const d = document.createElement('div');
+    d.className = 'ph' + (o.id === selOrder ? ' sel' : '') + (o.id === newId ? ' new' : '') + (o.done ? ' done' : '');
+    const cv = document.createElement('canvas');
+    drawOrderThumb(cv, o);
+    const tag = document.createElement('div'); tag.className = 'tag';
+    if (o.done) tag.textContent = '✓ ' + t(o.tpl === 'ai' ? 'b.sentTag' : 'b.printedTag');
+    else if (o.photos.length < o.n) tag.textContent = `${o.photos.length}/${o.n} …`;
+    else tag.style.display = 'none';
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = '🗑'; del.title = t('b.delPhoto');
+    del.onclick = async ev => {
+      ev.stopPropagation();
+      if (!confirm(t('b.delOrderConfirm'))) return;
+      for (const p of o.photos) await fetch('/api/booth/photos/' + encodeURIComponent(p.id), { method: 'DELETE' });
+    };
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const n = document.createElement('b'); n.textContent = o.name || t('b.noName');
+    const tm = document.createElement('span'); tm.textContent = new Date(o.createdAt).toLocaleTimeString(I18N.locale(), { hour: '2-digit', minute: '2-digit' });
+    meta.append(n, tm);
+    const sub = document.createElement('div'); sub.className = 'meta2'; sub.textContent = tplName(o.tpl) || '';
+    d.append(cv, tag, del, meta, sub);
+    d.onclick = () => selectOrder(o);
+    box.appendChild(d);
+  }
+}
+// ---------- AI result: state + download QR (QBooth Auto Upload Web QR) ----------
+let aiQrTimer = null, aiQrFor = null;
+async function pollAiQr() {
+  clearTimeout(aiQrTimer);
+  const o = ordersOf().find(x => x.id === selOrder);
+  const show = o && o.tpl === 'ai' && o.done;
+  $('aiQr').classList.toggle('hidden', !show);
+  if (!show) { aiQrFor = null; return; }
+  const id = o.photos[0].id;
+  if (aiQrFor !== id) { aiQrFor = id; $('aiQrCode').classList.add('hidden'); $('aiQrCode').innerHTML = ''; }
+  let st = { state: 'processing' };
+  try { st = await (await fetch('/api/booth/ai-status?id=' + encodeURIComponent(id), { cache: 'no-store' })).json(); } catch {}
+  if (aiQrFor !== id) return;
+  $('aiQrState').textContent = t('m.tr.' + (st.state || 'processing') + '.t');
+  if (st.qrSvg) {
+    $('aiQrCode').innerHTML = st.qrSvg;
+    $('aiQrCode').classList.remove('hidden');
+    $('aiQrHint').textContent = t('b.scanDl');
+  } else {
+    $('aiQrHint').textContent = t('m.tr.' + (st.state || 'processing'));
+    if (st.state !== 'error') aiQrTimer = setTimeout(pollAiQr, 4000);
+  }
+}
+
+function selectOrder(o, isNew = false) {
+  selOrder = o.id;
+  selected = o.photos.map(p => p.id);
+  if (o.tpl === 'ai' && aiInfo) tplSel = 'ai';
+  else if (templates.some(x => x.id === o.tpl)) tplSel = o.tpl;
+  copies = 1; $('copies').value = copies;
+  $('status').textContent = '';
+  renderOrders(isNew ? o.id : undefined);
+  renderTemplates();
+  pollAiQr();
+}
+
+// ---------- templates (right side) ----------
+function renderTemplates() {
+  const box = $('tpls');
+  box.innerHTML = '';
+  for (const tp of templates) {
+    const d = document.createElement('div');
+    d.className = 'tpl' + (tp.id === tplSel ? ' on' : '');
+    const c = document.createElement('canvas');
+    const lab = document.createElement('span');
+    const n = PD.photoCount(tp);
+    lab.textContent = I18N.pick(tp.name) + (n > 1 ? ' · ' + t('b.tplPhotos', { n }) : '');
+    d.append(c, lab);
+    d.onclick = () => { tplSel = tp.id; renderTemplates(); };
+    box.appendChild(d);
+  }
+  if (aiInfo) {
+    const d = document.createElement('div');
+    d.className = 'tpl isAi' + (tplSel === 'ai' ? ' on' : '');
+    const th = document.createElement('div'); th.className = 'aiThumb';
+    if (aiInfo.cover) { const i = document.createElement('img'); i.src = aiCover(); i.alt = ''; th.appendChild(i); } else th.textContent = '✨';
+    const lab = document.createElement('span'); lab.textContent = tplName('ai');
+    d.append(th, lab);
+    d.onclick = () => { tplSel = 'ai'; renderTemplates(); };
+    box.appendChild(d);
+  }
+  drawAll();
+}
+
+let drawSeq = 0;
+async function drawAll() {
+  const seq = ++drawSeq;
+  const images = await imagesOf(selected);
+  if (seq !== drawSeq) return;
+  const v = vars();
+  const thumbs = $('tpls').querySelectorAll('canvas');
+  templates.forEach((tp, i) => thumbs[i] && PD.render(thumbs[i], tp, images, 160 / Math.max(tp.width, tp.height), v));
+  const isAi = tplSel === 'ai';
+  const tp = templates.find(x => x.id === tplSel);
+  if (isAi) drawAi($('preview'), images[0], 900);
+  else if (tp) PD.render($('preview'), tp, images, 900 / Math.max(tp.width, tp.height), v);
+  $('printRow').classList.toggle('hidden', isAi);
+  $('btnSendAi').classList.toggle('hidden', !isAi);
+  $('btnPrint').disabled = !tp || images.length === 0;
+  $('btnSendAi').disabled = images.length === 0;
+  const need = tp ? PD.photoCount(tp) : 1;
+  $('selHint').textContent = images.length === 0 ? t('b.selHint')
+    : isAi ? t('b.aiHint')
+    : t('b.selected', { n: images.length, need, rep: images.length < need ? t('b.repeat') : '' });
+}
+
+async function markDone(ids) {
+  await fetch('/api/booth/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => {});
+}
+
+// Send to QBooth Automation Studio (AI template + print there). One photo.
+$('btnSendAi').onclick = async () => {
+  if (!selected.length) return;
+  const ids = selected.slice(0, 1);
+  if (!confirm(t('b.sendConfirm', { n: ids.length }))) return;
+  const r = await fetch('/api/booth/send-qbooth', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids })
+  });
+  const j = await r.json().catch(() => ({}));
+  toast(r.ok ? t('b.sentQbooth', { n: j.sent }) : t('b.sendFail', { e: j.error || r.status }));
+  if (r.ok) { $('status').textContent = t('b.sentQbooth', { n: j.sent }); await markDone(selected); setTimeout(pollAiQr, 600); }
+};
+
+// ---------- print ----------
+$('minus').onclick = () => { copies = Math.max(1, copies - 1); $('copies').value = copies; };
+$('plus').onclick = () => { copies = Math.min(10, copies + 1); $('copies').value = copies; };
+
+$('btnPrint').onclick = async () => {
+  const tp = templates.find(x => x.id === tplSel);
+  const btn = $('btnPrint');
+  btn.disabled = true;
+  $('status').textContent = t('b.preparing');
+  try {
+    const images = await imagesOf(selected);
+    const c = document.createElement('canvas');
+    PD.render(c, tp, images, 1, vars());
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.95));
+    const r = await fetch(`/api/booth/output?template=${encodeURIComponent(tp.id)}&copies=${copies}`, {
+      method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    if (info.printMode === 'hotfolder') {
+      $('status').textContent = j.hotFolderCopies
+        ? t('b.hotSent', { n: j.hotFolderCopies, file: j.file })
+        : t('b.hotSaved', { file: j.file });
+    } else {
+      await browserPrint(URL.createObjectURL(blob), tp, copies);
+      $('status').textContent = t('b.printed', { n: copies, file: j.file });
+    }
+    await markDone(selected);
+  } catch (e) {
+    $('status').textContent = t('b.printFail', { e: e.message });
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// Print through the browser: one page per copy, paper 4x6 inch in the template's orientation.
+// Start Edge/Chrome with --kiosk-printing to print without the dialog.
+function browserPrint(src, tp, n) {
+  return new Promise(resolve => {
+    const landscape = tp.width > tp.height;
+    const paperW = tp.paper?.w ?? (landscape ? 6 : 4);
+    const paperH = tp.paper?.h ?? (landscape ? 4 : 6);
+    const f = $('printFrame');
+    const pages = Array.from({ length: n }, () => `<img src="${src}">`).join('');
+    f.srcdoc = `<!DOCTYPE html><html><head><style>
+      @page { size: ${paperW}in ${paperH}in; margin: 0; }
+      html,body { margin:0; padding:0; }
+      img { display:block; width:${paperW}in; height:${paperH}in; object-fit:cover; page-break-after:always; break-after:page; }
+      img:last-child { page-break-after:auto; break-after:auto; }
+    </style></head><body>${pages}</body></html>`;
+    f.onload = () => {
+      const imgs = [...f.contentDocument.images];
+      Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => {
+        f.contentWindow.focus();
+        f.contentWindow.print();
+        resolve();
+      });
+    };
+  });
+}
+
+// ---------- admin area (⚙️ + PIN) ----------
+// Customers only see the QR code, the orders and Print. The admin area opens
+// with the PIN and closes by itself after 3 minutes without a touch.
+let opKey = null;
+let admTab = 'admPhone';
+function openAdmin(tab = admTab) {
+  document.body.classList.add('admin');
+  setAdmTab(tab);
+  bumpIdle();
+}
+function setAdmTab(tab) {
+  admTab = tab;
+  document.querySelectorAll('#admTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('.adm-tab').forEach(s => s.classList.toggle('on', s.id === tab));
+  if (tab === 'aiPane') loadAi();
+  if (tab === 'admPhone') loadAdmPhone();
+}
+function closeAdmin() {
+  if (opKey) fetch('/api/booth/lock', { method: 'POST', headers: { 'X-PhotoDrop-Key': opKey } }).catch(() => {});
+  opKey = null;
+  ai.loaded = false; ai.dirty = false; ai.data = null;   // unsaved edits are dropped with the lock
+  adm.dirty = false; adm.data = null;
+  clearTimeout(idleTimer);
+  document.body.classList.remove('admin');
+  loadTemplates();          // the AI template (cover, caption) may have changed
+}
+let idleTimer;
+function bumpIdle() {
+  clearTimeout(idleTimer);
+  if (opKey) idleTimer = setTimeout(closeAdmin, 3 * 60 * 1000);
+}
+['pointerdown', 'keydown', 'input'].forEach(ev => $('admin').addEventListener(ev, bumpIdle, true));
+$('btnAdmin').onclick = async () => {
+  if (opKey) return openAdmin();
+  if (await askPin()) openAdmin('admPhone');
+};
+$('admClose').onclick = closeAdmin;
+document.querySelectorAll('#admTabs button').forEach(b => b.onclick = () => setAdmTab(b.dataset.tab));
+// fetch for the admin API: sends the key; a 401 means the key ran out.
+async function aiFetch(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), 'X-PhotoDrop-Key': opKey || '' } });
+  if (r.status === 401) { closeAdmin(); toast(t('pin.locked')); throw new Error('locked'); }
+  return r;
+}
+
+// Admin: which templates the customer's phone offers.
+const adm = { data: null, hidden: new Set(), dirty: false };
+async function loadAdmPhone() {
+  if (adm.dirty && adm.data) return renderAdmPhone();
+  const d = await (await fetch('/api/booth/phone-options')).json();
+  for (const tp of d.templates) {
+    const known = templates.find(x => x.id === tp.id);
+    if (known?._overlay) tp._overlay = known._overlay;
+    else if (tp.overlay) tp._overlay = await PD.loadImage('/templates/' + encodeURIComponent(tp.overlay)).catch(() => null);
+  }
+  adm.data = d;
+  adm.hidden = new Set(d.templates.filter(x => x.hidden).map(x => x.id));
+  if (d.ai?.hidden) adm.hidden.add('ai');
+  adm.dirty = false;
+  renderAdmPhone();
+}
+function renderAdmPhone() {
+  const d = adm.data;
+  if (!d) return;
+  const box = $('admTpls');
+  box.innerHTML = '';
+  const tile = (id, thumb, label) => {
+    const on = !adm.hidden.has(id);
+    const el = document.createElement('div');
+    el.className = 'adm-tpl' + (on ? ' on' : ' off');
+    const tick = document.createElement('div'); tick.className = 'tick'; tick.textContent = on ? '✓' : '';
+    const lab = document.createElement('span'); lab.textContent = label;
+    const st = document.createElement('small'); st.textContent = t(on ? 'adm.on' : 'adm.off');
+    el.append(thumb, tick, lab, st);
+    el.onclick = () => {
+      if (adm.hidden.has(id)) adm.hidden.delete(id); else adm.hidden.add(id);
+      adm.dirty = true;
+      renderAdmPhone();
+    };
+    box.appendChild(el);
+  };
+  for (const tp of d.templates) {
+    const c = document.createElement('canvas');
+    PD.render(c, tp, [], 300 / Math.max(tp.width, tp.height), { title: info.title || '', date: PD.dateText(I18N.locale()) });
+    const n = PD.photoCount(tp);
+    tile(tp.id, c, I18N.pick(tp.name) + (n > 1 ? ' · ' + t('b.tplPhotos', { n }) : ''));
+  }
+  if (d.ai) {
+    const th = document.createElement('div'); th.className = 'aiThumb';
+    if (d.ai.cover) { const i = document.createElement('img'); i.src = '/api/booth/qso-cover?' + Date.now(); th.appendChild(i); } else th.textContent = '✨';
+    tile('ai', th, '✨ ' + (d.ai.caption || t('b.aiTile')));
+  }
+  const total = d.templates.length + (d.ai ? 1 : 0);
+  const shown = d.templates.filter(x => !adm.hidden.has(x.id)).length + (d.ai && !adm.hidden.has('ai') ? 1 : 0);
+  $('admShown').textContent = t('adm.shown', { n: shown, m: total });
+  $('admNone').classList.toggle('hidden', shown > 0);
+  $('admAiNote').classList.toggle('hidden', !d.aiMissing);
+  if (d.aiMissing) $('admAiNote').textContent = t(d.aiMissing === 'folder' ? 'adm.aiNoFolder' : 'adm.aiNoTemplate');
+  $('admPhoneSave').disabled = !adm.dirty;
+}
+$('admPhoneSave').onclick = async () => {
+  const r = await aiFetch('/api/booth/admin/phone', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden: [...adm.hidden] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(I18N.err(j)); return; }
+  adm.dirty = false;
+  renderAdmPhone();
+  toast(t('adm.saved'));
+};
+
+// ---------- PIN keypad ----------
+let pinResolve = null, pinTyped = '';
+function askPin() {
+  pinTyped = '';
+  $('pinMsg').textContent = '';
+  renderPinDots();
+  $('pinBack').classList.add('on');
+  return new Promise(r => { pinResolve = r; });
+}
+function closePin(result) {
+  $('pinBack').classList.remove('on');
+  pinTyped = '';
+  if (pinResolve) { pinResolve(result); pinResolve = null; }
+}
+function renderPinDots() {
+  const n = Math.max(info.pinLength || 4, pinTyped.length);
+  $('pinDots').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < pinTyped.length ? 'on' : ''}"></i>`).join('');
+}
+async function pinKey(k) {
+  if (k === 'clear') pinTyped = '';
+  else if (k === 'back') pinTyped = pinTyped.slice(0, -1);
+  else if (/^\d$/.test(k) && pinTyped.length < 12) pinTyped += k;
+  $('pinMsg').textContent = '';
+  renderPinDots();
+  if (pinTyped.length === (info.pinLength || 4)) await submitPin();
+}
+async function submitPin() {
+  const pin = pinTyped;
+  const r = await fetch('/api/booth/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) { opKey = j.key; closePin(true); return; }
+  pinTyped = '';
+  renderPinDots();
+  $('pinMsg').textContent = j.wait ? t('pin.wait', { n: j.wait }) : t('pin.wrong');
+  const box = $('pinBox'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+}
+$('pinKeys').querySelectorAll('button').forEach(b => b.onclick = () => pinKey(b.dataset.k || b.textContent));
+$('pinCancel').onclick = () => closePin(false);
+$('pinBack').onclick = e => { if (e.target === $('pinBack')) closePin(false); };
+document.addEventListener('keydown', e => {
+  if (!$('pinBack').classList.contains('on')) return;
+  if (/^\d$/.test(e.key)) pinKey(e.key);
+  else if (e.key === 'Backspace') pinKey('back');
+  else if (e.key === 'Escape') closePin(false);
+  else if (e.key === 'Enter' && pinTyped) submitPin();
+});
+
+// ---------- Template AI editor (QBooth AI Online .qso) ----------
+const ai = { models: [], model: null, quality: '', ar: 'Original', frame: 'global',
+             newPng: null, newPngName: '', hasSavedPng: false, dirty: false, loaded: false };
+
+async function loadAi() {
+  if (ai.loaded && ai.dirty) return;   // keep unsaved edits when switching tabs
+  const d = await (await aiFetch('/api/booth/ai')).json();
+  ai.data = d;
+  ai.models = d.models || [];
+  $('aiPath').textContent = d.file || '';
+  $('aiFolder').textContent = d.sourceFolder || '';
+  $('aiSave').disabled = Boolean(d.error);
+  if (d.error) { renderAiTexts(); return; }
+  const t = d.template;
+  // the template's current model stays selectable even if it isn't a Built-in model
+  if (!ai.models.some(m => m.id === t.model)) {
+    ai.models.push({ id: t.model, own: true, qualities: [], tokens: null, ratios: [] });
+  }
+  $('aiModel').innerHTML = '';
+  for (const m of ai.models) {
+    const o = document.createElement('option');
+    o.value = m.id;
+    $('aiModel').appendChild(o);
+  }
+  $('aiModel').value = t.model;
+  ai.model = ai.models.find(m => m.id === t.model);
+  ai.quality = t.quality;
+  ai.ar = t.ar;
+  $('aiPrompt').value = t.prompt;
+  $('aiNegative').value = t.negative;
+  ai.frame = t.overlaySource;
+  ai.hasSavedPng = t.hasOverlay;
+  ai.newPng = null; ai.newPngName = t.overlayName;
+  ai.hasCover = t.hasCover; ai.newCover = null; ai.coverRemove = false;
+  ai.dirty = false; ai.loaded = true;
+  renderAiTexts();
+  renderAi();
+}
+// The parts of the editor built from the server's answer that carry words:
+// redrawn on a language change without touching unsaved edits.
+function renderAiTexts() {
+  const d = ai.data;
+  if (!d) return;
+  $('aiMsgs').innerHTML = '';
+  if (d.error) { addMsg(I18N.err(d), true); return; }
+  if (!d.modelsFromQBooth) addMsg(t('ai.noModels'));
+  (d.warnings || []).forEach(w => addMsg(t('warn.' + w)));
+  [...$('aiModel').options].forEach(o => {
+    const m = ai.models.find(x => x.id === o.value);
+    if (!m) return;
+    o.textContent = m.own ? t('ai.currentModel', { id: m.id })
+      : m.name + (m.tokens != null ? ' · ' + t(m.qualities.length ? 'ai.tokensFrom' : 'ai.tokens', { n: m.tokens }) : '');
+  });
+  $('aiSaved').textContent = d.exists ? t('ai.savedAt', { t: new Date(d.savedAt).toLocaleString(I18N.locale()) }) : t('ai.neverSaved');
+}
+function addMsg(text, isErr) {
+  const el = document.createElement('div');
+  el.className = 'warn' + (isErr ? ' err' : '');
+  el.textContent = text;
+  $('aiMsgs').appendChild(el);
+}
+function chip(text, on, onClick) {
+  const b = document.createElement('button');
+  b.className = 'chip' + (on ? ' on' : '');
+  b.textContent = text;
+  b.onclick = onClick;
+  return b;
+}
+function renderAi() {
+  const m = ai.model;
+  // quality
+  $('aiQualityBox').style.display = m && m.qualities.length ? '' : 'none';
+  const q = $('aiQuality'); q.innerHTML = '';
+  if (m && m.qualities.length) {
+    if (!m.qualities.some(x => x.quality === ai.quality)) ai.quality = m.qualities[0].quality;
+    m.qualities.forEach(x => q.appendChild(chip(`${t('q.' + x.quality)} · ${t('ai.tokens', { n: x.tokens })}`, x.quality === ai.quality, () => { ai.quality = x.quality; ai.dirty = true; renderAi(); })));
+  }
+  const tokens = m ? (m.qualities.find(x => x.quality === ai.quality)?.tokens ?? m.tokens) : null;
+  $('aiPrice').textContent = tokens != null ? t('ai.cost', { n: tokens }) : t('ai.byokCost');
+  // ratio
+  const r = $('aiRatio'); r.innerHTML = '';
+  const ratios = ['Original', ...((m && m.ratios.length) ? m.ratios : [])];
+  if (!ratios.includes(ai.ar)) ai.ar = 'Original';
+  ratios.forEach(x => r.appendChild(chip(x === 'Original' ? t('ai.original') : x, x === ai.ar, () => { ai.ar = x; ai.dirty = true; renderAi(); })));
+  // frame
+  document.querySelectorAll('#aiFrameMode .chip').forEach(b => b.classList.toggle('on', b.dataset.v === ai.frame));
+  const prev = $('aiFramePreview');
+  $('aiFramePick').style.display = ai.frame === 'self' ? '' : 'none';
+  if (ai.frame === 'self') {
+    const src = ai.newPng ? 'data:image/png;base64,' + ai.newPng : (ai.hasSavedPng ? '/api/booth/ai/overlay?k=' + opKey + '&_=' + Date.now() : '');
+    prev.innerHTML = src ? `<img alt="frame" src="${src}">` : t('ai.noPng');
+    $('aiFrameName').textContent = ai.newPngName || '';
+    $('aiFrameHint').textContent = t('ai.pngHint');
+  } else {
+    prev.textContent = t(ai.frame === 'global' ? 'ai.globalText' : 'ai.noneText');
+    $('aiFrameHint').textContent = '';
+  }
+  // cover
+  const csrc = ai.newCover ? 'data:image/jpeg;base64,' + ai.newCover
+             : (ai.hasCover && !ai.coverRemove ? '/api/booth/ai/cover?k=' + opKey + '&_=' + Date.now() : '');
+  $('aiCoverPreview').innerHTML = csrc ? `<img alt="cover" src="${csrc}">` : t('ai.noCover');
+  $('aiCoverDel').style.display = csrc ? '' : 'none';
+}
+// Shrink like QBooth does for covers (1600 px wide max), as JPEG.
+async function coverJpeg(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, 1600 / bmp.width);
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return c.toDataURL('image/jpeg', 0.88).split(',')[1];
+}
+$('aiCoverBtn').onclick = () => $('aiCoverFile').click();
+$('aiCoverFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { ai.newCover = await coverJpeg(f); ai.coverRemove = false; ai.dirty = true; renderAi(); }
+  catch { toast(t('ai.badImage')); }
+};
+$('aiCoverDel').onclick = () => { ai.newCover = null; ai.coverRemove = true; ai.dirty = true; renderAi(); };
+$('aiModel').onchange = () => { ai.model = ai.models.find(m => m.id === $('aiModel').value); ai.dirty = true; renderAi(); };
+$('aiPrompt').oninput = $('aiNegative').oninput = () => { ai.dirty = true; };
+document.querySelectorAll('#aiFrameMode .chip').forEach(b => b.onclick = () => { ai.frame = b.dataset.v; ai.dirty = true; renderAi(); });
+$('aiFrameBtn').onclick = () => $('aiFrameFile').click();
+$('aiFrameFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (f.type !== 'image/png') { toast(t('ai.pngOnly')); return; }
+  if (f.size > 20 * 1024 * 1024) { toast(t('ai.pngBig')); return; }
+  const buf = await f.arrayBuffer();
+  let bin = ''; const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  ai.newPng = btoa(bin); ai.newPngName = f.name; ai.dirty = true;
+  renderAi();
+};
+// Server: restart (reads config.json again) or exit. Same as the tray menu.
+$('srvRestart').onclick = async () => {
+  if (!confirm(t('srv.restartAsk'))) return;
+  const j = await (await aiFetch('/api/booth/server/restart', { method: 'POST' })).json();
+  showStopped(t('srv.restarting'));
+  const base = `http://localhost:${j.port || location.port}/`;
+  for (let i = 0; i < 40; i++) {           // wait up to ~20 s for it to come back
+    await new Promise(r => setTimeout(r, 500));
+    try { if ((await fetch(base + 'api/booth/info', { cache: 'no-store' })).ok) { location.href = base; return; } } catch { /* not yet */ }
+  }
+  showStopped(t('srv.notBack'));
+};
+$('srvExit').onclick = async () => {
+  if (!confirm(t('srv.exitAsk'))) return;
+  await aiFetch('/api/booth/server/exit', { method: 'POST' });
+  showStopped(t('srv.exited'));
+};
+function showStopped(text) {
+  document.body.innerHTML = '';
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:40px;font-size:22px;line-height:1.6;white-space:pre-line';
+  d.textContent = text;
+  document.body.appendChild(d);
+}
+
+$('aiCopyFolder').onclick = async () => {
+  try { await navigator.clipboard.writeText($('aiFolder').textContent); toast(t('ai.copied')); }
+  catch { toast(t('ai.copyFail')); }
+};
+$('aiCopyPath').onclick = async () => {
+  try { await navigator.clipboard.writeText($('aiPath').textContent); toast(t('ai.copied')); }
+  catch { toast(t('ai.copyFail')); }
+};
+$('aiSave').onclick = async () => {
+  const prompt = $('aiPrompt').value.trim();
+  if (!prompt) { toast(t('ai.noPrompt')); $('aiPrompt').focus(); return; }
+  if (ai.frame === 'self' && !ai.newPng && !ai.hasSavedPng) { toast(t('ai.needPng')); return; }
+  $('aiSave').disabled = true;
+  try {
+    const r = await aiFetch('/api/booth/ai', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: ai.model?.id, quality: ai.quality, ar: ai.ar, prompt, negative: $('aiNegative').value.trim(),
+        overlaySource: ai.frame, overlayPng: ai.newPng, overlayName: ai.newPngName,
+        coverJpg: ai.newCover, coverRemove: ai.coverRemove
+      })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(I18N.err(j) || r.status);
+    ai.dirty = false; ai.loaded = false;
+    await loadAi();
+    toast(t('ai.savedToast'));
+  } catch (e) {
+    toast(t('ai.saveFail', { e: e.message }));
+  } finally {
+    $('aiSave').disabled = false;
+  }
+};
+
+// ---------- misc ----------
+let toastTimer;
+function toast(text) {
+  const el = $('toast'); el.textContent = text; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// ---------- language ----------
+for (const [code, label] of I18N.langs) {
+  const o = document.createElement('option');
+  o.value = code; o.textContent = label;
+  $('lang').appendChild(o);
+}
+$('lang').value = I18N.lang;
+$('lang').onchange = () => I18N.set($('lang').value);
+document.addEventListener('langchange', () => {
+  renderExpiry(); renderOrders(); renderTemplates();
+  if (ai.loaded) { renderAiTexts(); renderAi(); }
+  if (adm.data) renderAdmPhone();
+});
+I18N.apply();
+
+(async () => {
+  await loadInfo();
+  await loadPhotos();
+  await loadTemplates();
+  listen();
+  setInterval(loadInfo, 60e3); // the QR code changes over time
+})();
+</script>
+</body>
+</html>

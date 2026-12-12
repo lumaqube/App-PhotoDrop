@@ -1,0 +1,19 @@
+{
+  "name": { "en": "Photo Strip (2 strips, cut in the middle)", "id": "Photo Strip (2 strip, potong tengah)", "zh": "照片条（2 条，中间裁开）" },
+  "width": 1200, "height": 1800,
+  "background": "#111827",
+  "slots": [
+    { "x": 40,  "y": 40,  "w": 520, "h": 460, "photo": 0, "radius": 18 },
+    { "x": 40,  "y": 540, "w": 520, "h": 460, "photo": 1, "radius": 18 },
+    { "x": 40,  "y": 1040,"w": 520, "h": 460, "photo": 2, "radius": 18 },
+    { "x": 640, "y": 40,  "w": 520, "h": 460, "photo": 0, "radius": 18 },
+    { "x": 640, "y": 540, "w": 520, "h": 460, "photo": 1, "radius": 18 },
+    { "x": 640, "y": 1040,"w": 520, "h": 460, "photo": 2, "radius": 18 }
+  ],
+  "texts": [
+    { "text": "{title}", "x": 300, "y": 1650, "size": 60, "font": "Segoe UI, sans-serif", "weight": "bold", "color": "#ffffff", "align": "center" },
+    { "text": "{date}",  "x": 300, "y": 1730, "size": 32, "font": "Segoe UI, sans-serif", "color": "#9ca3af", "align": "center" },
+    { "text": "{title}", "x": 900, "y": 1650, "size": 60, "font": "Segoe UI, sans-serif", "weight": "bold", "color": "#ffffff", "align": "center" },
+    { "text": "{date}",  "x": 900, "y": 1730, "size": 32, "font": "Segoe UI, sans-serif", "color": "#9ca3af", "align": "center" }
+  ]
+}

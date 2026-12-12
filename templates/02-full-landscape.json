@@ -1,0 +1,9 @@
+{
+  "name": { "en": "Full photo (landscape)", "id": "Full Foto (landscape)", "zh": "整张照片（横向）" },
+  "width": 1800, "height": 1200,
+  "background": "#000000",
+  "slots": [ { "x": 0, "y": 0, "w": 1800, "h": 1200 } ],
+  "texts": [
+    { "text": "{title}  •  {date}", "x": 1760, "y": 1160, "size": 40, "font": "Segoe UI, sans-serif", "weight": "600", "color": "#ffffff", "align": "right", "shadow": true }
+  ]
+}

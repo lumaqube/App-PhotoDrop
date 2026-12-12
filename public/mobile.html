@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PhotoDrop</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script src="/i18n.js"></script>
+<script src="/compose.js"></script>
+<style>
+  :root { --bg:#0f1115; --card:#1a1d24; --line:#2a2f3a; --text:#f3f4f6; --muted:#9aa1ad; --accent:#ff5a5f; --ai:#7c3aed; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text);
+         min-height:100vh; padding:20px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .wrap { max-width:480px; margin:0 auto; }
+  h1 { font-size:26px; margin:6px 0 4px; letter-spacing:-.02em; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:18px 0 10px; font-weight:600; }
+  .sub { color:var(--muted); margin:0 0 6px; line-height:1.45; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; padding:17px; border:0; border-radius:16px;
+         font-size:18px; font-weight:600; color:#fff; background:var(--card); margin-bottom:12px; cursor:pointer; }
+  .btn.primary { background:var(--accent); }
+  .btn.primary.ai { background:var(--ai); }
+  .btn:disabled { opacity:.5; }
+  .btn .ico { font-size:22px; }
+  .link { background:none; border:0; color:var(--muted); font-size:15px; padding:6px 0; cursor:pointer; }
+  input[type=file] { display:none; }
+
+  /* frame choice: like the booth's template panel */
+  .tpls { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .tpl { background:var(--card); border-radius:14px; padding:8px; cursor:pointer; outline:3px solid transparent; text-align:center; }
+  .tpl canvas, .tpl .aiThumb { width:100%; height:92px; object-fit:contain; display:block; }
+  .tpl .aiThumb { border-radius:8px; background:linear-gradient(135deg,#ff6b5e,#7c3aed); display:flex; align-items:center; justify-content:center;
+                  font-size:34px; overflow:hidden; }
+  .tpl .aiThumb img { width:100%; height:100%; object-fit:cover; }
+  .tpl span { display:block; font-size:12px; color:var(--muted); margin-top:6px; line-height:1.3; }
+  .tpl.on { outline-color:var(--accent); }
+  .tpl.on.isAi { outline-color:var(--ai); }
+  .preview { background:var(--card); border-radius:16px; padding:14px; margin-bottom:14px; display:flex; justify-content:center; }
+  .preview canvas { max-width:100%; max-height:62vh; display:block; }
+  .aiBox { position:relative; width:100%; }
+  .aiBox img { width:100%; max-height:62vh; object-fit:contain; display:block; border-radius:10px; }
+  .aiBox .ph { aspect-ratio:2/3; border-radius:10px; background:linear-gradient(135deg,#ff6b5e,#7c3aed); display:flex; align-items:center; justify-content:center; font-size:64px; }
+  .badge { position:absolute; top:10px; left:10px; background:var(--ai); color:#fff; border-radius:999px; padding:6px 12px; font-size:13px; font-weight:700; }
+  .desc { color:var(--muted); font-size:14px; line-height:1.45; margin:-4px 0 14px; }
+
+  /* the photos the frame needs */
+  .slots { display:flex; gap:8px; margin-bottom:14px; }
+  .slot { position:relative; flex:1; max-width:86px; aspect-ratio:3/4; border-radius:12px; overflow:hidden; background:var(--card);
+          border:2px dashed var(--line); display:flex; align-items:center; justify-content:center; color:var(--muted); font-weight:700; }
+  .slot.full { border:0; cursor:pointer; }
+  .slot img { width:100%; height:100%; object-fit:cover; display:block; }
+  .slot .x { position:absolute; top:4px; right:4px; width:24px; height:24px; border-radius:50%; background:rgba(0,0,0,.65);
+             font-size:15px; line-height:24px; text-align:center; color:#fff; }
+  .slot .state { position:absolute; inset:auto 0 0 0; padding:3px; font-size:11px; text-align:center; background:rgba(0,0,0,.65); color:#fff; font-weight:500; }
+  label.field { display:block; color:var(--muted); font-size:14px; margin:6px 0 6px; }
+  input[type=text] { width:100%; padding:14px; border-radius:12px; border:1px solid var(--line); background:var(--card);
+                     color:var(--text); font-size:16px; margin-bottom:14px; }
+  .msg { padding:14px; border-radius:12px; background:var(--card); color:var(--muted); line-height:1.45; margin:12px 0; }
+  .msg.err { color:#fecaca; background:#3b1517; }
+  .done { text-align:center; padding:40px 0 10px; }
+  .done .big { font-size:64px; }
+  .hidden { display:none !important; }
+  .left { color:var(--muted); font-size:14px; text-align:center; margin:-4px 0 12px; }
+  .track { position:relative; background:linear-gradient(135deg,#2a1748,#1a1d24); border:1px solid #4c2a85; border-radius:16px; padding:16px; margin:14px 0; }
+  .track h3 { margin:0 0 6px; font-size:16px; }
+  .track p { margin:0; color:var(--muted); line-height:1.45; }
+  .track .btn { margin:14px 0 0; text-decoration:none; display:block; text-align:center; }
+  .track .close { position:absolute; top:8px; right:10px; background:none; border:0; color:var(--muted); font-size:20px; cursor:pointer; }
+  .spin { display:inline-block; animation:spin 1.6s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .langs { display:flex; justify-content:flex-end; gap:6px; }
+  .langs button { border:1px solid var(--line); background:none; color:var(--muted); border-radius:999px; padding:6px 12px; font-size:13px; }
+  .langs button.on { background:var(--card); color:var(--text); border-color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="langs" id="langs"></div>
+  <h1 id="title">PhotoDrop</h1>
+  <p class="sub" data-i18n="m.sub"></p>
+
+  <div id="expired" class="msg err hidden" data-i18n="m.expired"></div>
+  <div id="none" class="msg hidden" data-i18n="m.noOptions"></div>
+
+  <!-- the customer's AI photo: its state, then the download link -->
+  <div id="track" class="track hidden">
+    <button class="close" id="trackClose" aria-label="×">×</button>
+    <h3 id="trackTitle"></h3>
+    <p id="trackText"></p>
+    <a class="btn primary ai hidden" id="trackDl" target="_blank" rel="noopener" data-i18n="m.download"></a>
+  </div>
+
+  <!-- 1. pick a frame or the AI template -->
+  <div id="step1" class="hidden">
+    <h2 data-i18n="m.step1"></h2>
+    <div class="tpls" id="tpls"></div>
+    <h2 data-i18n="m.preview"></h2>
+    <div class="preview" id="pv1"></div>
+    <div class="desc hidden" id="aiDesc1" data-i18n="m.aiDesc"></div>
+    <button class="btn primary" id="btnNext" data-i18n="m.next"></button>
+  </div>
+
+  <!-- 2. take / choose the photos it needs -->
+  <div id="step2" class="hidden">
+    <button class="link" id="btnBack" data-i18n="m.change"></button>
+    <h2 id="needTitle"></h2>
+    <div class="preview" id="pv2"></div>
+    <div class="desc hidden" id="aiDesc2" data-i18n="m.aiPreview"></div>
+    <div class="slots" id="slots"></div>
+    <div class="left" id="left"></div>
+    <div id="addBtns">
+      <button class="btn" id="btnCam"><span class="ico">📷</span> <span data-i18n="m.cam"></span></button>
+      <button class="btn" id="btnGal"><span class="ico">🖼️</span> <span data-i18n="m.gal"></span></button>
+    </div>
+    <input type="file" id="inCam" accept="image/*" capture="environment">
+    <input type="file" id="inGal" accept="image/*" multiple>
+    <div id="sendBox" class="hidden">
+      <label class="field" for="name" data-i18n="m.nameLabel"></label>
+      <input type="text" id="name" maxlength="40" autocomplete="given-name" data-i18n-ph="m.namePh">
+      <button class="btn primary" id="btnSend" data-i18n="m.send"></button>
+    </div>
+    <div id="error" class="msg err hidden"></div>
+  </div>
+
+  <!-- 3. sent -->
+  <div id="done" class="done hidden">
+    <div class="big">✅</div>
+    <h1 data-i18n="m.doneTitle"></h1>
+    <p class="sub" id="doneSub"></p>
+    <button class="btn" id="btnAgain" data-i18n="m.again"></button>
+  </div>
+</div>
+
+<script>
+const MAX_SIDE = 2400;
+const token = new URLSearchParams(location.search).get('t') || '';
+const $ = id => document.getElementById(id);
+const q = s => '?t=' + encodeURIComponent(token) + (s || '');
+const STATE_KEY = { sending: 'm.sending', sent: 'm.sent', failed: 'm.failed' };
+
+let options = { templates: [], ai: null, title: '' };
+let choices = [];      // [{ kind: 'tpl', t } | { kind: 'ai', ai }]
+let pick = 0;          // index in choices
+let items = [];        // the photos: { blob, url, img, state }
+let sending = false;
+
+const current = () => choices[pick];
+const need = () => current()?.kind === 'tpl' ? PD.photoCount(current().t) : 1;
+const vars = () => ({ title: options.title || '', date: PD.dateText(I18N.locale()), name: $('name').value.trim() });
+
+function show(step) {
+  for (const s of ['step1', 'step2', 'done', 'expired', 'none']) $(s).classList.toggle('hidden', s !== step);
+  window.scrollTo(0, 0);
+}
+
+async function load() {
+  let r;
+  try { r = await fetch('/api/phone/options' + q()); } catch { show('step1'); return; }
+  if (r.status === 403) return show('expired');
+  options = await r.json();
+  if (options.title) { $('title').textContent = options.title; document.title = options.title; }
+  choices = options.templates.map(t => ({ kind: 'tpl', t }));
+  if (options.ai) choices.push({ kind: 'ai', ai: options.ai });
+  if (!choices.length) return show('none');
+  // frames: their PNG overlays, for an exact preview
+  await Promise.all(options.templates.filter(t => t.overlay)
+    .map(t => PD.loadImage('/ptpl/' + encodeURIComponent(t.overlay) + q()).then(i => { t._overlay = i; }).catch(() => {})));
+  renderChoices();
+  show('step1');
+}
+
+// ---------- 1. frame ----------
+function aiName() { return options.ai?.caption || t('m.aiName'); }
+function aiThumb() {
+  const d = document.createElement('div'); d.className = 'aiThumb';
+  if (options.ai?.cover) { const i = document.createElement('img'); i.src = '/api/phone/ai-cover' + q(); i.alt = ''; d.appendChild(i); }
+  else d.textContent = '✨';
+  return d;
+}
+function renderChoices() {
+  const box = $('tpls');
+  box.innerHTML = '';
+  choices.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'tpl' + (i === pick ? ' on' : '') + (c.kind === 'ai' ? ' isAi' : '');
+    const lab = document.createElement('span');
+    if (c.kind === 'tpl') {
+      const cv = document.createElement('canvas');
+      PD.render(cv, c.t, [], 160 / Math.max(c.t.width, c.t.height), vars());
+      const n = PD.photoCount(c.t);
+      lab.textContent = I18N.pick(c.t.name) + (n > 1 ? ' · ' + t('m.photos', { n }) : '');
+      d.append(cv, lab);
+    } else {
+      lab.textContent = '✨ ' + aiName();
+      d.append(aiThumb(), lab);
+    }
+    d.onclick = () => { pick = i; renderChoices(); };
+    box.appendChild(d);
+  });
+  renderPreview($('pv1'), []);
+  $('aiDesc1').classList.toggle('hidden', current()?.kind !== 'ai');
+  $('btnNext').classList.toggle('ai', current()?.kind === 'ai');
+}
+
+// The preview: the frame with the photos (grey numbered boxes until there are some),
+// or, for AI, the photo with an AI badge.
+function renderPreview(box, imgs) {
+  const c = current();
+  if (!c) return;
+  box.innerHTML = '';
+  if (c.kind === 'tpl') {
+    const cv = document.createElement('canvas');
+    PD.render(cv, c.t, imgs, 900 / Math.max(c.t.width, c.t.height), vars());
+    box.appendChild(cv);
+  } else {
+    const d = document.createElement('div'); d.className = 'aiBox';
+    if (imgs[0]) { const i = document.createElement('img'); i.src = imgs[0].src; d.appendChild(i); }
+    else if (options.ai?.cover) { const i = document.createElement('img'); i.src = '/api/phone/ai-cover' + q(); d.appendChild(i); }
+    else { const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = '✨'; d.appendChild(ph); }
+    const b = document.createElement('div'); b.className = 'badge'; b.textContent = '✨ ' + aiName(); d.appendChild(b);
+    box.appendChild(d);
+  }
+}
+
+$('btnNext').onclick = () => {
+  clearItems();
+  show('step2');
+  renderStep2();
+};
+$('btnBack').onclick = () => { if (!sending) { clearItems(); renderChoices(); show('step1'); } };
+
+// ---------- 2. photos ----------
+function clearItems() {
+  items.forEach(i => URL.revokeObjectURL(i.url));
+  items = [];
+  showError('');
+}
+function renderStep2() {
+  const n = need();
+  const c = current();
+  $('needTitle').textContent = (c.kind === 'ai' ? '✨ ' + aiName() : I18N.pick(c.t.name)) + ' — ' + (n > 1 ? t('m.needN', { n }) : t('m.need1'));
+  renderPreview($('pv2'), items.map(i => i.img));
+  $('aiDesc2').classList.toggle('hidden', c.kind !== 'ai');
+  const box = $('slots');
+  box.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const it = items[i];
+    const d = document.createElement('div');
+    d.className = 'slot' + (it ? ' full' : '');
+    if (it) {
+      const img = document.createElement('img'); img.src = it.url; d.appendChild(img);
+      if (it.state) {
+        const s = document.createElement('div'); s.className = 'state'; s.textContent = t(STATE_KEY[it.state]); d.appendChild(s);
+      } else {
+        const x = document.createElement('div'); x.className = 'x'; x.textContent = '×'; d.appendChild(x);
+        d.setAttribute('aria-label', t('m.remove'));
+        d.onclick = () => { if (sending) return; URL.revokeObjectURL(it.url); items.splice(i, 1); renderStep2(); };
+      }
+    } else {
+      d.textContent = String(i + 1);
+    }
+    box.appendChild(d);
+  }
+  const left = n - items.length;
+  $('left').textContent = left > 0 ? (n > 1 ? t('m.left', { n: left }) : '') : (n > 1 ? t('m.tapRemove') : '');
+  $('addBtns').classList.toggle('hidden', left <= 0);
+  $('sendBox').classList.toggle('hidden', left > 0);
+  $('btnSend').classList.toggle('ai', c.kind === 'ai');
+}
+$('name').oninput = () => { if (current()?.kind === 'tpl') renderPreview($('pv2'), items.map(i => i.img)); };
+
+// errorKey lets the message follow a language change; plain text otherwise.
+let errorKey = null;
+function showError(text, key = null) {
+  errorKey = key;
+  $('error').textContent = text;
+  $('error').classList.toggle('hidden', !text);
+}
+
+// Turn any photo (also iPhone HEIC, where the browser can read it) into a JPEG,
+// upright and at most MAX_SIDE px, so the upload is fast.
+async function toJpeg(file) {
+  let src, w, h;
+  try {
+    src = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    w = src.width; h = src.height;
+  } catch {
+    src = await new Promise((ok, fail) => {
+      const img = new Image();
+      img.onload = () => ok(img);
+      img.onerror = () => fail(new Error('decode'));
+      img.src = URL.createObjectURL(file);
+    });
+    w = src.naturalWidth; h = src.naturalHeight;
+  }
+  const s = Math.min(1, MAX_SIDE / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * s); c.height = Math.round(h * s);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return new Promise((ok, fail) => c.toBlob(b => b ? ok(b) : fail(new Error('encode')), 'image/jpeg', 0.9));
+}
+
+$('btnCam').onclick = () => $('inCam').click();
+$('btnGal').onclick = () => $('inGal').click();
+$('inCam').onchange = e => addFiles(e.target.files);
+$('inGal').onchange = e => addFiles(e.target.files);
+
+async function addFiles(list) {
+  showError('');
+  for (const f of [...list]) {
+    if (items.length >= need()) break;
+    try {
+      const blob = await toJpeg(f);
+      const url = URL.createObjectURL(blob);
+      const img = await PD.loadImage(url);
+      items.push({ blob, url, img, state: '' });
+    } catch {
+      showError(t('m.unreadable'), 'm.unreadable');
+    }
+  }
+  $('inCam').value = ''; $('inGal').value = '';
+  renderStep2();
+}
+
+$('btnSend').onclick = async () => {
+  showError('');
+  sending = true;
+  $('btnSend').disabled = true;
+  const c = current();
+  const name = $('name').value.trim();
+  const order = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+  const tpl = c.kind === 'ai' ? 'ai' : c.t.id;
+  let failed = 0;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.state === 'sent') continue;
+    it.state = 'sending'; renderStep2();
+    try {
+      const qs = `&order=${order}&idx=${i}&n=${items.length}&tpl=${encodeURIComponent(tpl)}&name=${encodeURIComponent(name)}`;
+      const r = await fetch('/api/upload' + q(qs), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: it.blob });
+      if (r.status === 403) { sending = false; show('expired'); return; }
+      if (!r.ok) throw new Error(r.status);
+      it.state = 'sent';
+    } catch {
+      it.state = 'failed'; failed++;
+    }
+    renderStep2();
+  }
+  sending = false;
+  $('btnSend').disabled = false;
+  if (failed) {
+    items.forEach(i => { if (i.state === 'failed') i.state = ''; });
+    renderStep2();
+    showError(t('m.someFailed'), 'm.someFailed');
+    return;
+  }
+  $('doneSub').textContent = t(c.kind === 'ai' ? 'm.doneSubAi' : 'm.doneSub');
+  show('done');
+  if (c.kind === 'ai') startTrack(order);
+};
+
+// ---------- the AI photo: state + download link ----------
+// QBooth makes it after the operator sends it; with Auto Upload Web QR its
+// download link appears here. Kept in localStorage, so closing the page is fine.
+const TRACK_KEY = 'photodrop.aiOrder';
+const TRACK_MAX = 60 * 60 * 1000;          // follow an AI photo for an hour
+const NO_LINK_AFTER = 3 * 60 * 1000;       // done but no link after 3 min = no Web QR upload
+let track = null;                          // { id, at, state, url, doneAt }
+let trackTimer = null;
+function startTrack(id) {
+  track = { id, at: Date.now(), state: 'waiting' };
+  localStorage.setItem(TRACK_KEY, JSON.stringify(track));
+  pollTrack();
+}
+function stopTrack(forget) {
+  clearTimeout(trackTimer);
+  if (forget) { localStorage.removeItem(TRACK_KEY); track = null; $('track').classList.add('hidden'); }
+}
+async function pollTrack() {
+  clearTimeout(trackTimer);
+  if (!track) return;
+  try {
+    const r = await fetch('/api/phone/order?id=' + encodeURIComponent(track.id), { cache: 'no-store' });
+    if (r.status === 404) return stopTrack(true);       // deleted at the booth
+    const j = await r.json();
+    track.state = j.state;
+    if (j.url) track.url = j.url;
+    if (j.state === 'done' && !track.doneAt) track.doneAt = Date.now();
+    localStorage.setItem(TRACK_KEY, JSON.stringify(track));
+  } catch { /* offline for a moment: try again */ }
+  renderTrack();
+  const final = track.state === 'ready' || track.state === 'error'
+    || (track.state === 'done' && Date.now() - track.doneAt > NO_LINK_AFTER)
+    || Date.now() - track.at > TRACK_MAX;
+  if (!final) trackTimer = setTimeout(pollTrack, 4000);
+}
+function renderTrack() {
+  if (!track) return;
+  const st = track.state === 'done' && Date.now() - (track.doneAt || 0) > NO_LINK_AFTER ? 'printed' : track.state;
+  const icon = { waiting: '⏳', queued: '⏳', processing: '<span class="spin">✨</span>', done: '🖨️', printed: '🖨️', ready: '✅', error: '⚠️' }[st] || '⏳';
+  $('trackTitle').innerHTML = icon + ' ';
+  $('trackTitle').append(t('m.tr.' + st + '.t'));
+  $('trackText').textContent = t('m.tr.' + st);
+  $('trackDl').classList.toggle('hidden', !track.url);
+  if (track.url) $('trackDl').href = track.url;
+  $('track').classList.remove('hidden');
+}
+$('trackClose').onclick = () => stopTrack(true);
+(() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TRACK_KEY) || 'null');
+    if (saved && Date.now() - saved.at < TRACK_MAX) { track = saved; pollTrack(); }
+    else localStorage.removeItem(TRACK_KEY);
+  } catch { localStorage.removeItem(TRACK_KEY); }
+})();
+
+$('btnAgain').onclick = () => { clearItems(); $('name').value = ''; renderChoices(); show('step1'); };
+
+// ---------- language ----------
+function renderLangs() {
+  const box = $('langs');
+  box.innerHTML = '';
+  for (const [code, label] of I18N.langs) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.className = code === I18N.lang ? 'on' : '';
+    b.onclick = () => I18N.set(code);
+    box.appendChild(b);
+  }
+}
+document.addEventListener('langchange', () => {
+  renderLangs();
+  if (!$('step1').classList.contains('hidden')) renderChoices();
+  if (!$('step2').classList.contains('hidden')) renderStep2();
+  if (!$('done').classList.contains('hidden')) $('doneSub').textContent = t(current()?.kind === 'ai' ? 'm.doneSubAi' : 'm.doneSub');
+  if (errorKey) $('error').textContent = t(errorKey);
+  renderTrack();
+});
+I18N.apply();
+renderLangs();
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6b5e"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="pic" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7a59"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- the drop -->
+  <path d="M128 30 C128 30 58 108 58 156 A70 70 0 0 0 198 156 C198 108 128 30 128 30 Z" fill="#fff"/>
+  <!-- the photo inside it -->
+  <rect x="88" y="126" width="80" height="62" rx="10" fill="url(#pic)"/>
+  <circle cx="148" cy="144" r="9" fill="#fff"/>
+  <path d="M88 178 L114 150 L132 168 L143 158 L168 182 L168 178 Q168 188 158 188 L98 188 Q88 188 88 178 Z" fill="#fff" fill-opacity=".92"/>
+</svg>

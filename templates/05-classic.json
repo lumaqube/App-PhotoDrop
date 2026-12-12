@@ -1,0 +1,10 @@
+{
+  "name": { "en": "Classic Frame", "id": "Classic Frame", "zh": "经典相框" },
+  "width": 1200, "height": 1800,
+  "background": "#0b3d2e",
+  "slots": [ { "x": 70, "y": 260, "w": 1060, "h": 1360, "radius": 8 } ],
+  "texts": [
+    { "text": "{title}", "x": 600, "y": 170, "size": 100, "font": "Georgia, 'Times New Roman', serif", "weight": "bold", "color": "#f5d68a", "align": "center" },
+    { "text": "{name}", "x": 600, "y": 1730, "size": 52, "font": "Segoe UI, sans-serif", "weight": "600", "color": "#f5d68a", "align": "center" }
+  ]
+}

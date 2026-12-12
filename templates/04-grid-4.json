@@ -1,0 +1,15 @@
+{
+  "name": { "en": "4-photo grid (landscape)", "id": "Grid 4 Foto (landscape)", "zh": "四宫格（横向）" },
+  "width": 1800, "height": 1200,
+  "background": "#fdf2f8",
+  "slots": [
+    { "x": 50,  "y": 50,  "w": 830, "h": 480, "radius": 24 },
+    { "x": 920, "y": 50,  "w": 830, "h": 480, "radius": 24 },
+    { "x": 50,  "y": 570, "w": 830, "h": 480, "radius": 24 },
+    { "x": 920, "y": 570, "w": 830, "h": 480, "radius": 24 }
+  ],
+  "texts": [
+    { "text": "{title}", "x": 50, "y": 1140, "size": 62, "font": "Georgia, serif", "weight": "bold", "color": "#9d174d", "align": "left" },
+    { "text": "{date}", "x": 1750, "y": 1140, "size": 40, "font": "Segoe UI, sans-serif", "color": "#be185d", "align": "right" }
+  ]
+}
