@@ -286,8 +286,33 @@ const PROVIDER_QBOOTH_CLOUD = 3;
 // takes every uploaded photo straight away, before the operator chose to send
 // it, and leaves processing\ / done\ / error\ folders there. Spend no AI
 // credit by surprise: warn on the booth screen.
+const WATCH_DIRS = ['processing', 'done', 'error'];
+const WATCH_IDLE_MS = 5 * 60 * 1000;
 function inboxWatched() {
-  return ['processing', 'done', 'error'].some(d => fs.existsSync(path.join(INBOX, d)));
+  const dirs = WATCH_DIRS.map(d => path.join(INBOX, d)).filter(d => fs.existsSync(d));
+  if (!dirs.length) return false;
+  // Leftovers from before the Source Folder was fixed: no activity for 5 min.
+  // Put the photos back in the inbox and remove the folders. If Automation
+  // still watches the inbox it makes them again, and the warning comes back.
+  let newest = 0;
+  for (const d of dirs) {
+    try {
+      newest = Math.max(newest, fs.statSync(d).mtimeMs);
+      for (const f of fs.readdirSync(d)) newest = Math.max(newest, fs.statSync(path.join(d, f)).mtimeMs);
+    } catch { newest = Date.now(); }
+  }
+  if (Date.now() - newest < WATCH_IDLE_MS) return true;
+  for (const d of dirs) {
+    try {
+      for (const f of fs.readdirSync(d)) {
+        const to = path.join(INBOX, f);
+        if (!fs.existsSync(to)) fs.renameSync(path.join(d, f), to);
+      }
+      fs.rmdirSync(d);
+    } catch (e) { console.error('inbox tidy:', e.message); return true; }
+  }
+  console.log('inbox: old QBooth Automation folders tidied');
+  return false;
 }
 // The photo file, also when Automation moved it out of the inbox.
 function photoFileOf(meta) {
