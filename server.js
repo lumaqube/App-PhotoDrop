@@ -665,31 +665,100 @@ async function phoneOptions(all = false) {
 function qrManifestDir() {
   return path.join(config.qboothDir || 'C:\\QBooth', 'qr_manifest', 'web');
 }
+// Automation's own log pairs our file with its result, in every UI language:
+//   "Processing : PhotoDrop_x.jpg"  then  "Process success, result : QIMG_OL_123.jpg"
+//   or "Process error : <message>". Works with Result File Format Auto and Input Name.
+// <QBooth>\log\automation\automation_yyyyMMdd.txt
+const RESULT_FILE = /^[^\\/:*?"<>|\s]+\.(jpe?g|png|webp|gif|mp4|mov)$/i;
+function automationLogFor(meta) {
+  const dir = path.join(config.qboothDir || 'C:\\QBooth', 'log', 'automation');
+  const day = t => { const d = new Date(t); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+  const files = [...new Set([day(meta.qbSentAt || Date.now()), day(Date.now())])].map(d => path.join(dir, `automation_${d}.txt`));
+  let lines = [];
+  for (const f of files) {
+    try {
+      const st = fs.statSync(f);
+      const fd = fs.openSync(f, 'r');
+      const len = Math.min(st.size, 512 * 1024);
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, st.size - len);
+      fs.closeSync(fd);
+      lines = lines.concat(buf.toString('utf8').split(/\r?\n/));
+    } catch { /* no log for that day */ }
+  }
+  const tail = ' : ' + meta.qbFile;
+  let at = -1;
+  for (let k = lines.length - 1; k >= 0; k--) if (lines[k].endsWith(tail)) { at = k; break; }
+  if (at < 0) return null;
+  // "13.16.32.343  Processing : x" -> when QBooth started on it
+  let startedAt = 0;
+  const m = /^(\d{2})[.:](\d{2})[.:](\d{2})/.exec(lines[at]);
+  if (m) {
+    const d = new Date(meta.qbSentAt || Date.now());
+    d.setHours(+m[1], +m[2], +m[3], 0);
+    if (d.getTime() < (meta.qbSentAt || 0) - 60e3) d.setDate(d.getDate() + 1);
+    startedAt = d.getTime();
+  }
+  for (let k = at + 1; k < lines.length; k++) {
+    const c = lines[k].lastIndexOf(' : ');
+    if (c < 0) continue;
+    const v = lines[k].slice(c + 3).trim();
+    if (v === meta.qbFile) continue;
+    return RESULT_FILE.test(v) ? { result: v } : { error: v.slice(0, 300) };
+  }
+  return { startedAt };
+}
+function readQrLink(file) {
+  try {
+    const url = fs.readFileSync(file, 'utf8').trim();
+    return /^https?:\/\/\S+$/i.test(url) ? url : '';
+  } catch { return ''; }
+}
+function saveMeta(meta) {
+  fsp.writeFile(path.join(INBOX, `${meta.id}.json`), JSON.stringify(meta)).catch(() => {});
+}
+// The finished picture, when it is in PhotoDrop's Result Folder.
+function aiResultFile(meta) {
+  if (!meta.qbResult) return null;
+  const f = path.join(resultFolder(), meta.qbResult);
+  return fs.existsSync(f) ? f : null;
+}
 function aiStatusOf(meta) {
   if (!meta.qbFile) return { state: 'waiting' };
-  if (meta.qbUrl) return { state: 'ready', url: meta.qbUrl };
   const folder = qboothFolder();
   let state = 'processing';
   if (fs.existsSync(path.join(folder, meta.qbFile))) state = 'queued';
   else if (fs.existsSync(path.join(folder, 'error', meta.qbFile))) state = 'error';
   else if (fs.existsSync(path.join(folder, 'done', meta.qbFile))) state = 'done';
-  if (state === 'processing' || state === 'done') {
-    const key = meta.qbFile.replace(/\.[^.]+$/, '').toLowerCase();
-    try {
-      const hit = fs.readdirSync(qrManifestDir())
-        .find(f => f.toLowerCase().endsWith('.qr') && f.toLowerCase().includes(key));
-      if (hit) {
-        const url = fs.readFileSync(path.join(qrManifestDir(), hit), 'utf8').trim();
-        if (/^https?:\/\/\S+$/i.test(url)) {
-          meta.qbUrl = url;
-          fsp.writeFile(path.join(INBOX, `${meta.id}.json`), JSON.stringify(meta)).catch(() => {});
-          console.log(`AI result link found for ${meta.qbFile}`);
-          return { state: 'ready', url };
-        }
-      }
-    } catch { /* no manifest folder yet */ }
+  if (meta.qbResult) state = 'done';
+
+  let startedAt = 0;
+  if (state !== 'queued' && !meta.qbResult && !meta.qbError) {
+    const r = automationLogFor(meta);
+    if (r?.startedAt) startedAt = r.startedAt;
+    if (r?.result) { meta.qbResult = r.result; state = 'done'; saveMeta(meta); console.log(`AI result for ${meta.qbFile}: ${r.result}`); }
+    else if (r?.error && state === 'error') { meta.qbError = r.error; saveMeta(meta); }
   }
-  return { state, since: meta.qbSentAt };
+  // Download link: <QBooth>\qr_manifest\web\<result name>.qr (Auto Upload Web QR).
+  // Without a log entry, Input Name results carry our file name in theirs.
+  if (!meta.qbUrl && (state === 'done' || state === 'processing')) {
+    let url = '';
+    if (meta.qbResult) url = readQrLink(path.join(qrManifestDir(), meta.qbResult.replace(/\.[^.]+$/, '') + '.qr'));
+    if (!url) {
+      const key = meta.qbFile.replace(/\.[^.]+$/, '').toLowerCase();
+      try {
+        const hit = fs.readdirSync(qrManifestDir()).find(f => f.toLowerCase().endsWith('.qr') && f.toLowerCase().includes(key));
+        if (hit) url = readQrLink(path.join(qrManifestDir(), hit));
+      } catch { /* no manifest folder yet */ }
+    }
+    if (url) { meta.qbUrl = url; saveMeta(meta); console.log(`AI result link found for ${meta.qbFile}`); }
+  }
+  const out = { state: meta.qbUrl ? 'ready' : state, since: meta.qbSentAt, image: Boolean(aiResultFile(meta)) };
+  if (meta.qbUrl) out.url = meta.qbUrl;
+  if (state === 'error' && meta.qbError) out.error = meta.qbError;
+  // ms since QBooth started on it (server clock, so a phone's clock doesn't matter)
+  if (state === 'processing' && startedAt) out.elapsed = Math.max(0, Date.now() - startedAt);
+  return out;
 }
 
 function serveAiCover(res) {
@@ -746,8 +815,21 @@ async function handle(req, res) {
     if (!/^[a-f0-9]{16,32}$/i.test(id)) return send(res, 404, { error: 'not found' });
     const mine = [...photos.values()].filter(m => m.order === id).sort((a, b) => a.idx - b.idx);
     if (!mine.length) return send(res, 404, { error: 'not found' });
-    if (mine[0].tpl === 'ai') return send(res, 200, { ai: true, ...aiStatusOf(mine[0]) });
+    if (mine[0].tpl === 'ai') {
+      const st = aiStatusOf(mine[0]);
+      delete st.error;                     // QBooth's message is for the operator, not the guest
+      return send(res, 200, { ai: true, ...st });
+    }
     return send(res, 200, { ai: false, state: mine.every(m => m.done) ? 'printed' : 'waiting' });
+  }
+  if (req.method === 'GET' && p === '/api/phone/ai-result') {
+    // the order id (16 random hex chars) is the key, as for /api/phone/order
+    const id = url.searchParams.get('id') || '';
+    if (!/^[a-f0-9]{16,32}$/i.test(id)) return send(res, 404, { error: 'not found' });
+    const meta = [...photos.values()].find(m => m.order === id && m.tpl === 'ai');
+    const f = meta && aiResultFile(meta);
+    if (!f) return send(res, 404, { error: 'not found' });
+    return serveFile(res, path.dirname(f), path.basename(f));
   }
   if (req.method === 'POST' && p === '/api/upload') {
     if (!tokenValid(url.searchParams.get('t'))) return send(res, 403, { error: 'expired' });
@@ -853,6 +935,12 @@ async function handle(req, res) {
     return send(res, 200, await phoneOptions(true));
   }
   if (req.method === 'GET' && p === '/api/booth/qso-cover') return serveAiCover(res);
+  if (req.method === 'GET' && p === '/api/booth/ai-result') {
+    const meta = photos.get(url.searchParams.get('id') || '');
+    const f = meta && aiResultFile(meta);
+    if (!f) return send(res, 404, { error: 'not found' });
+    return serveFile(res, path.dirname(f), path.basename(f));
+  }
   if (req.method === 'GET' && p === '/api/booth/ai-status') {
     const meta = photos.get(url.searchParams.get('id') || '');
     if (!meta) return send(res, 404, { error: 'not found' });

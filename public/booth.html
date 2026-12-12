@@ -142,6 +142,15 @@
   .warnBox { margin-top:12px; padding:10px 12px; border-radius:10px; background:#5b1414; border:1px solid #ef4444; color:#fecaca; font-size:12.5px; line-height:1.45; overflow-wrap:anywhere; }
   .warnBox b { color:#fff; }
   .pathIn { width:100%; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-family:Consolas,monospace; font-size:12.5px; }
+  .aiQrImg { display:block; max-width:100%; max-height:360px; margin:0 auto 10px; border-radius:10px; }
+  .prog { position:relative; height:10px; border-radius:99px; background:rgba(255,255,255,.1); overflow:hidden; margin:12px 0 6px; }
+  .prog i { position:absolute; top:0; bottom:0; left:0; width:0; border-radius:99px; background:linear-gradient(90deg,#8b5cf6,#ec4899,#f59e0b); background-size:200% 100%; animation:progFlow 2s linear infinite; transition:width .9s ease-out; }
+  .prog.indet i { width:35% !important; animation:progFlow 2s linear infinite, progSlide 1.6s ease-in-out infinite; }
+  @keyframes progFlow { to { background-position:-200% 0; } }
+  @keyframes progSlide { 0% { left:-35%; } 100% { left:100%; } }
+  .progRow { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+  .sparkle { display:inline-block; animation:sparkle 1.4s ease-in-out infinite; }
+  @keyframes sparkle { 0%,100% { transform:scale(1) rotate(0); opacity:1; } 50% { transform:scale(1.25) rotate(20deg); opacity:.75; } }
 </style>
 </head>
 <body>
@@ -186,6 +195,9 @@
   <button class="btn ai hidden" id="btnSendAi" disabled data-i18n="b.sendQbooth"></button>
   <div class="aiQr hidden" id="aiQr">
     <div class="aiQrState" id="aiQrState"></div>
+    <div class="prog indet" id="aiProg"><i id="aiProgBar"></i></div>
+    <div class="progRow"><span></span><span id="aiProgTxt"></span></div>
+    <img class="aiQrImg hidden" id="aiQrImg" alt="">
     <div class="aiQrCode hidden" id="aiQrCode"></div>
     <div class="hint" id="aiQrHint"></div>
   </div>
@@ -506,8 +518,33 @@ function renderOrders(newId) {
     box.appendChild(d);
   }
 }
+
+// ---------- AI progress bar ----------
+// Waiting / queued: a sliding bar. Processing: fills toward 95 % (about a
+// minute for most models), jumps to 100 % when the result is there.
+function progPct(ms) { return Math.min(95, 95 * (1 - Math.exp(-ms / 28000))); }
+function progTime(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function drawProg(bar, label, state, startBase) {
+  const busy = state === 'waiting' || state === 'queued' || state === 'processing';
+  bar.parentElement.classList.toggle('hidden', !busy && state !== 'done');
+  label.parentElement.classList.toggle('hidden', !busy && state !== 'done');
+  if (state === 'done' || state === 'ready') { bar.parentElement.classList.remove('indet'); bar.style.width = '100%'; label.textContent = '100%'; return; }
+  if (state === 'processing' && startBase) {
+    const ms = Date.now() - startBase;
+    bar.parentElement.classList.remove('indet');
+    bar.style.width = progPct(ms).toFixed(1) + '%';
+    label.textContent = Math.round(progPct(ms)) + '% · ' + progTime(ms);
+  } else {
+    bar.parentElement.classList.add('indet');
+    label.textContent = '';
+  }
+}
+
 // ---------- AI result: state + download QR (QBooth Auto Upload Web QR) ----------
-let aiQrTimer = null, aiQrFor = null;
+let aiQrTimer = null, aiQrFor = null, aiQrState = '', aiQrStart = 0;
+setInterval(() => {
+  if (aiQrFor && !$('aiQr').classList.contains('hidden')) drawProg($('aiProgBar'), $('aiProgTxt'), aiQrState, aiQrStart);
+}, 1000);
 async function pollAiQr() {
   clearTimeout(aiQrTimer);
   const o = ordersOf().find(x => x.id === selOrder);
@@ -515,17 +552,31 @@ async function pollAiQr() {
   $('aiQr').classList.toggle('hidden', !show);
   if (!show) { aiQrFor = null; return; }
   const id = o.photos[0].id;
-  if (aiQrFor !== id) { aiQrFor = id; $('aiQrCode').classList.add('hidden'); $('aiQrCode').innerHTML = ''; }
+  if (aiQrFor !== id) {
+    aiQrFor = id; aiQrState = ''; aiQrStart = 0;
+    $('aiQrCode').classList.add('hidden'); $('aiQrCode').innerHTML = '';
+    $('aiQrImg').classList.add('hidden'); $('aiQrImg').removeAttribute('src');
+  }
   let st = { state: 'processing' };
   try { st = await (await fetch('/api/booth/ai-status?id=' + encodeURIComponent(id), { cache: 'no-store' })).json(); } catch {}
   if (aiQrFor !== id) return;
-  $('aiQrState').textContent = t('m.tr.' + (st.state || 'processing') + '.t');
+  aiQrState = st.state || 'processing';
+  if (aiQrState === 'processing' && st.elapsed != null) aiQrStart = Date.now() - st.elapsed;
+  else if (aiQrState !== 'processing') aiQrStart = 0;
+  drawProg($('aiProgBar'), $('aiProgTxt'), aiQrState, aiQrStart);
+  const busy = ['waiting', 'queued', 'processing'].includes(aiQrState);
+  $('aiQrState').innerHTML = busy ? '<span class="sparkle">✨</span> ' : '';
+  $('aiQrState').append(t('m.tr.' + aiQrState + '.t'));
+  if (st.image && !$('aiQrImg').getAttribute('src')) {
+    $('aiQrImg').src = '/api/booth/ai-result?id=' + encodeURIComponent(id);
+    $('aiQrImg').classList.remove('hidden');
+  }
   if (st.qrSvg) {
     $('aiQrCode').innerHTML = st.qrSvg;
     $('aiQrCode').classList.remove('hidden');
     $('aiQrHint').textContent = t('b.scanDl');
   } else {
-    $('aiQrHint').textContent = t('m.tr.' + (st.state || 'processing'));
+    $('aiQrHint').textContent = st.error ? t('b.aiError', { e: st.error }) : t('m.tr.' + (st.state || 'processing'));
     if (st.state !== 'error') aiQrTimer = setTimeout(pollAiQr, 4000);
   }
 }

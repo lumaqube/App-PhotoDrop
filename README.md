@@ -144,7 +144,7 @@ PhotoDrop mengirim foto pilihan operator ke **Automation Studio** QBooth. QBooth
 5. **Options → Auto Print Result**: nyalakan. Pastikan printer sudah diatur di Settings QBooth.
 6. **Timing → Delay Between Process**: isi 1–5 detik.
    - **Options → Auto Upload Web QR**: nyalakan kalau customer boleh mendownload hasil AI. Web QR harus sudah diatur di Settings QBooth.
-   - **Result File Format**: pilih **Input Name** (prefix bebas, misalnya `AI`). Dengan cara ini PhotoDrop bisa mengenali hasil foto customer dan menampilkan link download-nya di HP. Dengan format **Auto**, link tidak bisa dicocokkan, jadi HP hanya menampilkan "sudah dicetak".
+   - **Result File Format**: **Auto** atau **Input Name**, dua-duanya bisa. PhotoDrop mencocokkan hasil dengan foto customer lewat log Automation (`C:\QBooth\log\automation`).
 7. Tekan **Start Automation**. Badge harus berubah hijau: **Automation is ON**.
 
 **Setup sekali di PhotoDrop:**
@@ -158,7 +158,7 @@ PhotoDrop mengirim foto pilihan operator ke **Automation Studio** QBooth. QBooth
 1. Customer memilih **✨ Foto AI** di HP, lalu mengirim 1 foto.
 2. Operator klik pesanan itu di layar booth, lalu tekan **✨ Kirim ke QBooth AI**.
 3. QBooth memproses foto itu (AI, frame), lalu mencetaknya otomatis.
-4. Dengan Auto Upload Web QR, PhotoDrop membaca link hasil upload dari `C:\QBooth\qr_manifest\web` dan menampilkannya sebagai tombol download di HP customer. Di layar booth, pesanan AI yang dipilih juga menampilkan **QR download** besar, jadi customer bisa scan langsung dari layar.
+4. Dengan Auto Upload Web QR, PhotoDrop membaca link hasil upload dari `C:\QBooth\qr_manifest\web` dan menampilkannya sebagai tombol download di HP customer. Di layar booth, pesanan AI yang dipilih menampilkan **gambar hasil** dan **QR download** besar, jadi customer bisa scan langsung dari layar.
 
 Catatan:
 - **Setiap foto yang dikirim ke AI Online memakai kredit AI.** Karena itu foto dikirim manual oleh operator, tidak otomatis.
@@ -258,7 +258,7 @@ Lima contoh bawaan: Polaroid, Full Foto (landscape), Photo Strip, Grid 4 Foto, C
 | **✨ Foto AI** tidak muncul di HP / booth | Template AI belum disimpan di ⚙️ → **✨ Template AI**, atau Foto AI disembunyikan di ⚙️ → **Template HP**. |
 | HP menampilkan "Belum ada frame yang tersedia" | Semua frame disembunyikan di ⚙️ → **Template HP**. |
 | Foto terkirim ke QBooth tapi tidak diproses | Automation belum di-**Start**, atau Source Folder Automation bukan folder yang tertulis di ⚙️ → **✨ Template AI** → **Folder untuk QBooth**. Lihat tab **Log** di Automation. |
-| Tombol download foto AI tidak muncul di HP | Di Automation: **Auto Upload Web QR** belum menyala, **Result File Format** bukan **Input Name**, atau Web QR belum diatur di Settings QBooth. Kalau QBooth tidak di `C:\QBooth`, isi `qboothDir` di `config.json`. |
+| Tombol download foto AI tidak muncul di HP | Di Automation: **Auto Upload Web QR** belum menyala, atau Web QR belum diatur di Settings QBooth. Kalau QBooth tidak di `C:\QBooth`, isi `qboothDir` di `config.json`. Gambar hasil hanya tampil kalau Result Folder Automation sama dengan Result Folder di ⚙️ → Template AI. |
 | Layar booth tertutup / hilang | Klik dua kali ikon PhotoDrop di tray, atau klik dua kali `PhotoDrop.exe` lagi. |
 | Ikon tray tidak terlihat | Klik panah **^** di tray. Agar selalu terlihat: Settings → Personalization → Taskbar → Other system tray icons → nyalakan PhotoDrop. |
 | Status tray: **⚠ Port 3960 dipakai program lain** | Program lain memakai port itu. Ganti `port` di `config.json` (misalnya `3970`), lalu **Restart server**. |
